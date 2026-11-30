@@ -392,9 +392,11 @@ class StuffingController extends Controller
         $shift     = $request->input('shift');
         $kodeBatch = $request->input('kode_batch');
         $userPlant = Auth::user()->plant;
+        $isAudit = $request->input('is_audit', 0);
 
         $data = Stuffing::with('mincing')
             ->where('plant', $userPlant)
+            ->where('is_audit', $isAudit)
             ->when($date, fn($q) => $q->whereDate('date', $date))
             ->when($shift, fn($q) => $q->where('shift', $shift))
             ->when($kodeBatch, function ($q) use ($kodeBatch) {
@@ -404,8 +406,16 @@ class StuffingController extends Controller
             })
             ->get();
 
+        if ($request->boolean('check')) {
+            if ($data->isEmpty()) {
+                session()->flash('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+            }
+            return response()->json(['exists' => $data->isNotEmpty()]);
+        }
+
         if ($data->isEmpty()) {
-            return back()->with('error', 'Data tidak ditemukan');
+            return redirect()->back()
+                ->with('error', 'Data tidak ditemukan untuk filter yang dipilih.');
         }
 
         $noDokumen = List_form::where('plant', $userPlant)
@@ -583,7 +593,6 @@ class StuffingController extends Controller
         exit();
     }
 
-
     public function exportExcel(Request $request)
     {
         try {
@@ -591,6 +600,7 @@ class StuffingController extends Controller
             $shift = $request->input('shift');
             $kodeBatch = $request->input('kode_batch');
             $userPlant = Auth::user()->plant;
+            $isAudit = $request->input('is_audit', 0);
 
             if (empty($kodeBatch)) {
                 return back()->with('error', 'LOL');
@@ -624,6 +634,7 @@ class StuffingController extends Controller
 
             $data = Stuffing::with('mincing')
                 ->where('plant', $userPlant)
+                ->where('is_audit', $isAudit)
                 ->whereDate('date', $date)
                 ->where('shift', $shift)
                 ->whereHas('mincing', function ($q) use ($kodeBatch) {
@@ -631,8 +642,16 @@ class StuffingController extends Controller
                 })
                 ->get();
 
+            if ($request->boolean('check')) {
+                if ($data->isEmpty()) {
+                    session()->flash('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+                }
+                return response()->json(['exists' => $data->isNotEmpty()]);
+            }
+
             if ($data->isEmpty()) {
-                return back()->with('error', 'Data tidak ditemukan');
+                return redirect()->back()
+                    ->with('error', 'Data tidak ditemukan untuk filter yang dipilih.');
             }
 
             $batchCodes = $data->map(function ($item) {

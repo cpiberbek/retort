@@ -586,9 +586,11 @@ class PvdcController extends Controller
         $date      = $request->input('date');
         $shift     = $request->input('shift');
         $userPlant = Auth::user()->plant;
+        $isAudit = $request->input('is_audit', 0);
 
         $headers = Pvdc::query()
             ->where('plant', $userPlant)
+            ->where('is_audit', $isAudit)
             ->when($search, function ($query) use ($search) {
                 $query->where(function ($q) use ($search) {
                     $q->where('username', 'like', "%{$search}%")
@@ -607,8 +609,16 @@ class PvdcController extends Controller
             ->orderBy('shift', 'asc')
             ->get();
 
+        if ($request->boolean('check')) {
+            if ($headers->isEmpty()) {
+                session()->flash('error', 'Data tidak ditemukan, pastikan tanggal & varian dengan benar sebelum melakukan export');
+            }
+            return response()->json(['exists' => $headers->isNotEmpty()]);
+        }
+
         if ($headers->isEmpty()) {
-            return back()->with('error', 'Data tidak ditemukan, pastikan tanggal & varian dengan benar sebelum melakukan export');
+            return redirect()->back()
+                ->with('error', 'Data tidak ditemukan, pastikan tanggal & varian dengan benar sebelum melakukan export');
         }
 
         $noDokumen = List_form::where('plant', $userPlant)

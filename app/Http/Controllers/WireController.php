@@ -219,9 +219,11 @@ class WireController extends Controller
         $date      = $request->input('date');
         $shift     = $request->input('shift');
         $userPlant = Auth::user()->plant;
+        $isAudit = $request->input('is_audit', 0);
 
         $items = Wire::query()
             ->where('plant', $userPlant)
+            ->where('is_audit', $isAudit)
             ->when($search, function ($query) use ($search) {
                 $query->where(function ($q) use ($search) {
                     $q->where('nama_produk', 'like', "%{$search}%")
@@ -237,6 +239,18 @@ class WireController extends Controller
             ->orderBy('date', 'asc')
             ->orderBy('shift', 'asc')
             ->get();
+
+        if ($request->boolean('check')) {
+            if ($items->isEmpty()) {
+                session()->flash('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+            }
+            return response()->json(['exists' => $items->isNotEmpty()]);
+        }
+
+        if ($items->isEmpty()) {
+            return redirect()->back()
+                ->with('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+        }
 
         $noDokumen = List_form::where('plant', $userPlant)
             ->where('laporan', 'Data No. Lot Wire')
