@@ -261,9 +261,11 @@ class Sampling_fgController extends Controller
         $date      = $request->input('date');
         $shift     = $request->input('shift');
         $userPlant = Auth::user()->plant;
+        $isAudit = $request->input('is_audit', 0);
 
         $items = Sampling_fg::query()
             ->where('plant', $userPlant)
+            ->where('is_audit', $isAudit)
             ->when($search, function ($query) use ($search) {
                 $kodeProduksi = Mincing::where('kode_produksi', 'like', "%{$search}%")
                     ->pluck('uuid')
@@ -287,6 +289,18 @@ class Sampling_fgController extends Controller
             ->orderBy('date', 'asc')
             ->orderBy('shift', 'asc')
             ->get();
+
+        if ($request->boolean('check')) {
+            if ($items->isEmpty()) {
+                session()->flash('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+            }
+            return response()->json(['exists' => $items->isNotEmpty()]);
+        }
+
+        if ($items->isEmpty()) {
+            return redirect()->back()
+                ->with('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+        }
 
         $noDokumen = List_form::where('plant', $userPlant)
             ->where('laporan', 'Pemeriksaan Proses Sampling Finish Good')
