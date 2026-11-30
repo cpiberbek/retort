@@ -435,98 +435,114 @@ class SampelController extends Controller
     }
 
     public function exportPdf(Request $request)
-{
-    $date      = $request->input('date');
-    $userPlant = Auth::user()->plant;
+    {
+        $date      = $request->input('date');
+        $userPlant = Auth::user()->plant;
+        $isAudit   = $request->input('is_audit', 0);
 
-    $items = Sampel::query()
-        ->where('plant', $userPlant)
-        ->when($date, function ($query) use ($date) {
-            $query->whereDate('date', $date);
-        })
-        ->orderBy('date', 'asc')
-        ->get();
+        $items = Sampel::query()
+            ->where('plant', $userPlant)
+            ->where('is_audit', $isAudit)
+            ->when($date, function ($query) use ($date) {
+                $query->whereDate('date', $date);
+            })
+            ->orderBy('date', 'asc')
+            ->get();
 
-    $noDokumen = List_form::where('plant', $userPlant)
-        ->where('laporan', 'Pengambilan Sampel')
-        ->value('no_dokumen');
+        if ($request->boolean('check')) {
+            if ($items->isEmpty()) {
+                session()->flash('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+            }
+            return response()->json(['exists' => $items->isNotEmpty()]);
+        }
 
-    $kodeMap = \App\Models\Mincing::whereIn(
-        'uuid',
-        $items->pluck('kode_produksi')->filter()->unique()
-    )->pluck('kode_produksi', 'uuid');
+        if ($items->isEmpty()) {
+            return redirect()->back()
+                ->with('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+        }
 
-    $usernames = $items->pluck('username')
-        ->merge($items->pluck('nama_spv'))
-        ->filter()
-        ->unique()
-        ->values();
 
-    $userMap = \App\Models\User::whereIn('username', $usernames)
-        ->pluck('name', 'username');
+        $noDokumen = List_form::where('plant', $userPlant)
+            ->where('laporan', 'Pengambilan Sampel')
+            ->value('no_dokumen');
 
-    $first = $items->first();
+        $kodeMap = \App\Models\Mincing::whereIn(
+            'uuid',
+            $items->pluck('kode_produksi')->filter()->unique()
+        )->pluck('kode_produksi', 'uuid');
 
-    $pemeriksa    = '';
-    $tglPemeriksa = '';
-    $spv          = '';
-    $tglSpv       = '';
+        $usernames = $items->pluck('username')
+            ->merge($items->pluck('nama_spv'))
+            ->filter()
+            ->unique()
+            ->values();
 
-    if ($first) {
-        $pemeriksa = $userMap[$first->username] ?? $first->username ?? '';
-        $tglPemeriksa = $first->created_at
-            ? \Carbon\Carbon::parse($first->created_at)->format('d-m-Y')
-            : '';
+        $userMap = \App\Models\User::whereIn('username', $usernames)
+            ->pluck('name', 'username');
+
+        $first = $items->first();
+
+        $pemeriksa    = '';
+        $tglPemeriksa = '';
+        $spv          = '';
+        $tglSpv       = '';
+
+        if ($first) {
+            $pemeriksa = $userMap[$first->username] ?? $first->username ?? '';
+            $tglPemeriksa = $first->created_at
+                ? \Carbon\Carbon::parse($first->created_at)->format('d-m-Y')
+                : '';
+        }
+
+        $semuaDisetujui = $items->isNotEmpty()
+            && $items->every(fn ($i) => !empty($i->nama_spv));
+
+        if ($semuaDisetujui) {
+            $spvRaw = trim((string) $first->nama_spv);
+            $spv = $userMap[$spvRaw] ?? $spvRaw;
+            $tglSpv = $first->tgl_update_spv
+                ? \Carbon\Carbon::parse($first->tgl_update_spv)->format('d-m-Y')
+                : '';
+        }
+
+        if (ob_get_length()) {
+            ob_end_clean();
+        }
+
+        $pdf = new \TCPDF('L', PDF_UNIT, 'A4', true, 'UTF-8', false);
+
+        $pdf->SetCreator(PDF_CREATOR);
+        $pdf->SetTitle('Pengambilan Sampel');
+
+        $pdf->SetPrintHeader(false);
+        $pdf->SetPrintFooter(false);
+
+        $pdf->SetMargins(5, 5, 5);
+        $pdf->SetAutoPageBreak(true, 5);
+
+        $pdf->SetFont('helvetica', '', 7);
+        $pdf->AddPage();
+
+        $html = view('reports.pengambilan-sampel', compact(
+            'items',
+            'request',
+            'noDokumen',
+            'kodeMap',
+            'userMap',
+            'pemeriksa',
+            'tglPemeriksa',
+            'spv',
+            'tglSpv',
+            'semuaDisetujui'
+        ))->render();
+
+        $pdf->writeHTML($html, true, false, true, false, '');
+
+        $pdf->Output('Pengambilan_Sampel_' . date('d-m-Y_His') . '.pdf', 'I');
+
+        exit();
     }
 
-    $semuaDisetujui = $items->isNotEmpty()
-        && $items->every(fn ($i) => !empty($i->nama_spv));
-
-    if ($semuaDisetujui) {
-        $spvRaw = trim((string) $first->nama_spv);
-        $spv = $userMap[$spvRaw] ?? $spvRaw;
-        $tglSpv = $first->tgl_update_spv
-            ? \Carbon\Carbon::parse($first->tgl_update_spv)->format('d-m-Y')
-            : '';
-    }
-
-    if (ob_get_length()) {
-        ob_end_clean();
-    }
-
-    $pdf = new \TCPDF('L', PDF_UNIT, 'A4', true, 'UTF-8', false);
-
-    $pdf->SetCreator(PDF_CREATOR);
-    $pdf->SetTitle('Pengambilan Sampel');
-
-    $pdf->SetPrintHeader(false);
-    $pdf->SetPrintFooter(false);
-
-    $pdf->SetMargins(5, 5, 5);
-    $pdf->SetAutoPageBreak(true, 5);
-
-    $pdf->SetFont('helvetica', '', 7);
-    $pdf->AddPage();
-
-    $html = view('reports.pengambilan-sampel', compact(
-        'items',
-        'request',
-        'noDokumen',
-        'kodeMap',
-        'userMap',
-        'pemeriksa',
-        'tglPemeriksa',
-        'spv',
-        'tglSpv',
-        'semuaDisetujui'
-    ))->render();
-
-    $pdf->writeHTML($html, true, false, true, false, '');
-
-    $pdf->Output('Pengambilan_Sampel_' . date('d-m-Y_His') . '.pdf', 'I');
-
-    exit();
-}
     public function getBatch($nama_produk)
     {
         $data = DB::table('mincings')

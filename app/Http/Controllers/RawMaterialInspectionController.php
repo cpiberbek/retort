@@ -716,12 +716,15 @@ class RawMaterialInspectionController extends Controller
     {
         $date      = $request->input('date');
         $userPlant = Auth::user()->plant;
+        $isAudit   = $request->input('is_audit', 0);
 
         $query = RawMaterialInspection::with(['creator', 'productDetails']);
 
         if (!empty($userPlant)) {
             $query->where('plant_uuid', $userPlant);
         }
+
+        $query->where('is_audit', $isAudit);
 
         $noDokumen = List_form::where('plant', $userPlant)
             ->where('laporan', 'Pemeriksaan Kedatangan Bahan Baku dan Bahan Kimia')
@@ -732,6 +735,19 @@ class RawMaterialInspectionController extends Controller
         });
 
         $items = $query->orderBy('setup_kedatangan', 'asc')->get();
+
+        if ($request->boolean('check')) {
+            if ($items->isEmpty()) {
+                session()->flash('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+            }
+            return response()->json(['exists' => $items->isNotEmpty()]);
+        }
+
+        if ($items->isEmpty()) {
+            return redirect()->back()
+                ->with('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+        }
+
 
         $firstItem = $items->first();
 

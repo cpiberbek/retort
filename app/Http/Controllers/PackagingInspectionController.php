@@ -589,6 +589,7 @@ class PackagingInspectionController extends Controller
         $date      = $request->input('start_date');
         $shift     = $request->input('shift');
         $userPlant = Auth::user()->plant;
+        $isAudit   = $request->input('is_audit', 0);
 
         $noDokumen = List_form::where('plant', $userPlant)
             ->where('laporan', 'Pemeriksaan Kedatangan Bahan Kemas')
@@ -600,6 +601,8 @@ class PackagingInspectionController extends Controller
             $query->where('plant_uuid', $userPlant);
         }
 
+        $query->where('is_audit', $isAudit);
+
         $query->when($date, function ($q) use ($date) {
             $q->whereDate('inspection_date', $date);
         });
@@ -609,6 +612,19 @@ class PackagingInspectionController extends Controller
         });
 
         $inspections = $query->orderBy('inspection_date', 'asc')->get();
+
+        if ($request->boolean('check')) {
+            if ($inspections->isEmpty()) {
+                session()->flash('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+            }
+            return response()->json(['exists' => $inspections->isNotEmpty()]);
+        }
+
+        if ($inspections->isEmpty()) {
+            return redirect()->back()
+                ->with('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+        }
+
 
         $first        = $inspections->first();
         $pemeriksa    = '';

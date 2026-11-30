@@ -612,6 +612,7 @@ class LoadingProdukController extends Controller
         $date      = $request->input('date');
         $shift     = $request->input('shift');
         $userPlant = Auth::user()->plant;
+        $isAudit   = $request->input('is_audit', 0);
 
         $noDokumen = List_form::where('plant', $userPlant)
             ->where('laporan', 'Pemeriksaan Loading-Unloading Produk')
@@ -623,6 +624,8 @@ class LoadingProdukController extends Controller
             $query->where('plant_uuid', $userPlant);
         }
 
+        $query->where('is_audit', $isAudit);
+
         $query->when($date, function ($q) use ($date) {
             $q->whereDate('tanggal', $date);
         });
@@ -632,6 +635,18 @@ class LoadingProdukController extends Controller
         });
 
         $loadings = $query->orderBy('tanggal', 'asc')->get();
+
+        if ($request->boolean('check')) {
+            if ($loadings->isEmpty()) {
+                session()->flash('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+            }
+            return response()->json(['exists' => $loadings->isNotEmpty()]);
+        }
+
+        if ($loadings->isEmpty()) {
+            return redirect()->back()
+                ->with('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+        }
 
         $header = $loadings->first();
 
