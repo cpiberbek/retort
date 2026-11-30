@@ -206,6 +206,33 @@
             </div>
         </div>
 
+        <div class="modal fade" id="exportTypeModal" tabindex="-1">
+            <div class="modal-dialog modal-dialog-centered modal-sm">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Export Jenis Data</h5>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                            <span aria-hidden="true">&times;</span>
+                        </button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="d-flex" style="gap: 0.5rem;">
+                            <button type="button" class="btn"
+                                style="flex: 1 1 0; font-weight: 600; background: #fff; color: #6f42c1; border: 2px solid #6f42c1; border-radius: 8px;"
+                                data-audit="0">
+                                <i class="bi bi-clipboard-check"></i> Operasional
+                            </button>
+                            <button type="button" class="btn"
+                                style="flex: 1 1 0; font-weight: 600; background: #6f42c1; color: #fff; border: 2px solid #6f42c1; border-radius: 8px;"
+                                data-audit="1">
+                                <i class="bi bi-shield-check"></i> Audit
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         {{-- Filter Scripts --}}
         <script>
             document.addEventListener('DOMContentLoaded', () => {
@@ -255,14 +282,62 @@
                     return true;
                 }
 
+                let pendingExport = null;
+
+                const exportTypeModalEl = document.getElementById('exportTypeModal');
+                const exportTypeModal = new bootstrap.Modal(exportTypeModalEl);
+
                 function handleExport(route, target = '_blank') {
                     if (!validateExport()) return;
 
-                    const formData = new FormData(form);
-                    const exportUrl = route + '?' + new URLSearchParams(formData).toString();
-
-                    window.open(exportUrl, target);
+                    pendingExport = { route, target };
+                    exportTypeModal.show();
                 }
+
+                document.querySelectorAll('#exportTypeModal [data-audit]').forEach(btn => {
+                    btn.addEventListener('click', async () => {
+                        if (!pendingExport) return;
+
+                        const { route, target } = pendingExport;
+                        pendingExport = null;
+
+                        const params = new URLSearchParams(new FormData(form));
+                        params.set('is_audit', btn.dataset.audit);
+
+                        exportTypeModal.hide();
+
+                        // buka tab dulu secara sinkron supaya tidak diblokir popup blocker
+                        const win = target === '_blank' ? window.open('', '_blank') : null;
+
+                        try {
+                            const checkParams = new URLSearchParams(params);
+                            checkParams.set('check', '1');
+
+                            const res = await fetch(route + '?' + checkParams.toString(), {
+                                headers: { 'Accept': 'application/json' }
+                            });
+                            const json = await res.json();
+
+                            if (!json.exists) {
+                                if (win) win.close();
+                                window.location.reload(); // pesan error muncul dari flash session
+                                return;
+                            }
+                        } catch (e) {
+                            if (win) win.close();
+                            window.location.reload();
+                            return;
+                        }
+
+                        const url = route + '?' + params.toString();
+
+                        if (win) {
+                            win.location.href = url;   // PDF (tab baru)
+                        } else {
+                            window.location.href = url; // Excel (_self)
+                        }
+                    });
+                });
 
                 if (exportPdfBtn) {
                     exportPdfBtn.addEventListener('click', () => {

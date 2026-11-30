@@ -528,105 +528,117 @@ class MetalController extends Controller
     }
 
     public function exportPdf(Request $request)
-{
-    $date      = $request->input('date');
-    $search    = $request->input('search');
-    $userPlant = Auth::user()->plant;
+    {
+       $date      = $request->input('date');
+        $search    = $request->input('search');
+        $userPlant = Auth::user()->plant;
+        $isAudit   = $request->input('is_audit', 0);
 
-    $metals = Metal::where('plant', $userPlant)
-        ->when($search, function ($query) use ($search) {
-            $query->where('username', 'like', "%{$search}%");
-        })
-        ->when($date, function ($query) use ($date) {
-            $query->whereDate('date', $date);
-        })
-        ->orderBy('pukul')
-        ->get();
+        $metals = Metal::where('plant', $userPlant)
+            ->where('is_audit', $isAudit)
+            ->when($search, function ($query) use ($search) {
+                $query->where('username', 'like', "%{$search}%");
+            })
+            ->when($date, function ($query) use ($date) {
+                $query->whereDate('date', $date);
+            })
+            ->orderBy('pukul')
+            ->get();
 
-    if ($metals->isEmpty()) {
-        return back()->with('error', 'Data tidak ditemukan');
+        if ($request->boolean('check')) {
+            if ($metals->isEmpty()) {
+                session()->flash('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+            }
+            return response()->json(['exists' => $metals->isNotEmpty()]);
+        }
+
+        if ($metals->isEmpty()) {
+            return redirect()->back()
+                ->with('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+        }
+
+        $plantName = Plant::where('uuid', $userPlant)->value('plant');
+
+        $noDokumen = List_form::where('plant', $userPlant)
+            ->where('laporan', 'Pemeriksaan Metal Detector')
+            ->value('no_dokumen');
+
+        $dateFilter = $date
+            ? \Carbon\Carbon::parse($date)->format('d-m-Y')
+            : 'All Dates';
+
+        $susText = $plantName == 'Berbek' ? '2.5' : '2.0';
+
+        $rows = [];
+        foreach ($metals as $item) {
+            $rows[(int) \Carbon\Carbon::parse($item->pukul)->format('H')] = $item;
+        }
+
+        $catatan = $metals->pluck('catatan')->filter()->unique()->implode(', ');
+
+        $first        = $metals->first();
+        $pemeriksa    = trim((string) ($first->username ?? ''));
+        $tglPemeriksa = $first->created_at
+            ? \Carbon\Carbon::parse($first->created_at)->format('d-m-Y')
+            : '';
+
+        $spvRow = $metals->first(fn($m) => !empty($m->nama_spv));
+        $spv    = $spvRow ? trim((string) $spvRow->nama_spv) : '';
+        $tglSpv = ($spvRow && $spvRow->tgl_update_spv)
+            ? \Carbon\Carbon::parse($spvRow->tgl_update_spv)->format('d-m-Y')
+            : '';
+
+        if (ob_get_length()) {
+            ob_end_clean();
+        }
+
+        $pdf = new \TCPDF('L', PDF_UNIT, 'A4', true, 'UTF-8', false);
+
+        $pdf->SetCreator(PDF_CREATOR);
+        $pdf->SetTitle('Pengecekan Metal Detector');
+
+        $pdf->SetPrintHeader(false);
+        $pdf->SetPrintFooter(false);
+
+        $pdf->SetMargins(5, 5, 5);
+        $pdf->SetAutoPageBreak(true, 5);
+
+        $pdf->SetFont('helvetica', '', 6);
+        $pdf->AddPage();
+
+        $html = view('reports.metal-detector', compact(
+            'rows',
+            'dateFilter',
+            'susText',
+            'catatan',
+            'noDokumen',
+            'pemeriksa',
+            'tglPemeriksa',
+            'spv',
+            'tglSpv'
+        ))->render();
+
+        $pdf->writeHTML($html, true, false, true, false, '');
+
+        $filename = 'Pengecekan_Metal_Detector_' .
+            ($date ? \Carbon\Carbon::parse($date)->format('d-m-Y') : now()->format('d-m-Y')) .
+            '.pdf';
+
+        $pdf->Output($filename, 'I');
+
+        exit();
     }
-
-    $plantName = Plant::where('uuid', $userPlant)->value('plant');
-
-    $noDokumen = List_form::where('plant', $userPlant)
-        ->where('laporan', 'Pemeriksaan Metal Detector')
-        ->value('no_dokumen');
-
-    $dateFilter = $date
-        ? \Carbon\Carbon::parse($date)->format('d-m-Y')
-        : 'All Dates';
-
-    $susText = $plantName == 'Berbek' ? '2.5' : '2.0';
-
-    $rows = [];
-    foreach ($metals as $item) {
-        $rows[(int) \Carbon\Carbon::parse($item->pukul)->format('H')] = $item;
-    }
-
-    $catatan = $metals->pluck('catatan')->filter()->unique()->implode(', ');
-
-    $first        = $metals->first();
-    $pemeriksa    = trim((string) ($first->username ?? ''));
-    $tglPemeriksa = $first->created_at
-        ? \Carbon\Carbon::parse($first->created_at)->format('d-m-Y')
-        : '';
-
-    $spvRow = $metals->first(fn($m) => !empty($m->nama_spv));
-    $spv    = $spvRow ? trim((string) $spvRow->nama_spv) : '';
-    $tglSpv = ($spvRow && $spvRow->tgl_update_spv)
-        ? \Carbon\Carbon::parse($spvRow->tgl_update_spv)->format('d-m-Y')
-        : '';
-
-    if (ob_get_length()) {
-        ob_end_clean();
-    }
-
-    $pdf = new \TCPDF('L', PDF_UNIT, 'A4', true, 'UTF-8', false);
-
-    $pdf->SetCreator(PDF_CREATOR);
-    $pdf->SetTitle('Pengecekan Metal Detector');
-
-    $pdf->SetPrintHeader(false);
-    $pdf->SetPrintFooter(false);
-
-    $pdf->SetMargins(5, 5, 5);
-    $pdf->SetAutoPageBreak(true, 5);
-
-    $pdf->SetFont('helvetica', '', 6);
-    $pdf->AddPage();
-
-    $html = view('reports.metal-detector', compact(
-        'rows',
-        'dateFilter',
-        'susText',
-        'catatan',
-        'noDokumen',
-        'pemeriksa',
-        'tglPemeriksa',
-        'spv',
-        'tglSpv'
-    ))->render();
-
-    $pdf->writeHTML($html, true, false, true, false, '');
-
-    $filename = 'Pengecekan_Metal_Detector_' .
-        ($date ? \Carbon\Carbon::parse($date)->format('d-m-Y') : now()->format('d-m-Y')) .
-        '.pdf';
-
-    $pdf->Output($filename, 'I');
-
-    exit();
-}
 
     public function exportExcel(Request $request)
     {
         try {
-            $search = $request->input('search');
-            $date = $request->input('date');
+            $date      = $request->input('date');
+            $search    = $request->input('search');
             $userPlant = Auth::user()->plant;
+            $isAudit   = $request->input('is_audit', 0);
 
-            $data = Metal::where('plant', $userPlant)
+            $metals = Metal::where('plant', $userPlant)
+                ->where('is_audit', $isAudit)
                 ->when($search, function ($query) use ($search) {
                     $query->where('username', 'like', "%{$search}%");
                 })
@@ -636,10 +648,18 @@ class MetalController extends Controller
                 ->orderBy('pukul')
                 ->get();
 
-            if ($data->isEmpty()) {
-                return back()->with('error', 'Data tidak ditemukan');
+            if ($request->boolean('check')) {
+                if ($metals->isEmpty()) {
+                    session()->flash('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+                }
+                return response()->json(['exists' => $metals->isNotEmpty()]);
             }
 
+            if ($metals->isEmpty()) {
+                return redirect()->back()
+                    ->with('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+            }
+                        
             $template = base_path('form retort/FM QT 26 Pemeriksaan Metal Detector.xlsx');
 
             $spreadsheet = IOFactory::load($template);

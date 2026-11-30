@@ -126,9 +126,9 @@
             @endphp
             <tr>
                 <td width="12%" class="center">{{ sprintf('%02d:00', $i) }}</td>
-                <td width="16%" class="center">{{ $record && $record->fe == 'Terdeteksi' ? 'V' : '' }}</td>
-                <td width="16%" class="center">{{ $record && $record->nfe == 'Terdeteksi' ? 'V' : '' }}</td>
-                <td width="16%" class="center">{{ $record && $record->sus == 'Terdeteksi' ? 'V' : '' }}</td>
+                <td width="16%" class="center">{{ $record && $record->fe !== null && $record->fe !== '' ? ($record->fe == 'Terdeteksi' ? 'V' : 'X') : '' }}</td>
+                <td width="16%" class="center">{{ $record && $record->nfe !== null && $record->nfe !== '' ? ($record->nfe == 'Terdeteksi' ? 'V' : 'X') : '' }}</td>
+                <td width="16%" class="center">{{ $record && $record->sus !== null && $record->sus !== '' ? ($record->sus == 'Terdeteksi' ? 'V' : 'X') : '' }}</td>
                 <td width="20%" class="center">{{ $record ? (\App\Models\User::where('username', $record->username)->value('name') ?? $record->username) : '' }}</td>
                 <td width="20%" class="center">{{ $record->nama_produksi ?? '' }}</td>
             </tr>

@@ -615,6 +615,7 @@ class MagnetTrapController extends Controller
     {
         $date = $request->input('date');
         $userPlant = Auth::user()->plant;
+        $isAudit   = $request->input('is_audit', 0);
 
         $noDokumen = List_form::where('plant', $userPlant)
             ->where('laporan', 'Checklist Cleaning Magnet Trap')
@@ -626,6 +627,7 @@ class MagnetTrapController extends Controller
             'engineer'
         ])
             ->where('plant_uuid', $userPlant)
+            ->where('is_audit', $isAudit)
             ->when($date, function ($query) use ($date) {
                 $query->where(function ($query) use ($date) {
                     $query->whereDate('tanggal', $date)
@@ -638,9 +640,16 @@ class MagnetTrapController extends Controller
             ->orderBy('created_at', 'asc')
             ->get();
 
+        if ($request->boolean('check')) {
+            if ($magnetTraps->isEmpty()) {
+                session()->flash('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+            }
+            return response()->json(['exists' => $magnetTraps->isNotEmpty()]);
+        }
+
         if ($magnetTraps->isEmpty()) {
             return redirect()->back()
-                ->with('error', 'Tidak ada data untuk tanggal yang dipilih.');
+                ->with('error', 'Data tidak ditemukan untuk filter yang dipilih.');
         }
 
         $kodeBatchUuids = $magnetTraps
@@ -740,9 +749,11 @@ class MagnetTrapController extends Controller
             $search    = $request->input('search');
             $date      = $request->input('date');
             $userPlant = Auth::user()->plant;
+            $isAudit   = $request->input('is_audit', 0);
 
             $data = MagnetTrapModel::with(['creator', 'produksi', 'engineer'])
                 ->where('plant_uuid', $userPlant)
+                ->where('is_audit', $isAudit)
                 ->when($search, function ($query) use ($search) {
                     $query->where(function ($q) use ($search) {
                         $q->where('nama_produk', 'like', "%{$search}%")
@@ -762,8 +773,16 @@ class MagnetTrapController extends Controller
                 ->orderBy('created_at', 'asc')
                 ->get();
 
+            if ($request->boolean('check')) {
+                if ($data->isEmpty()) {
+                    session()->flash('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+                }
+                return response()->json(['exists' => $data->isNotEmpty()]);
+            }
+
             if ($data->isEmpty()) {
-                return back()->with('error', 'Data tidak ditemukan');
+                return redirect()->back()
+                    ->with('error', 'Data tidak ditemukan untuk filter yang dipilih.');
             }
 
             $template = base_path('form retort/FR-QC-61 cleaning magnet trap.xlsx');

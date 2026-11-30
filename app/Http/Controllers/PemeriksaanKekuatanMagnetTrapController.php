@@ -556,6 +556,7 @@ class PemeriksaanKekuatanMagnetTrapController extends Controller
     {
         $month = $request->input('month');
         $userPlant = Auth::user()->plant;
+        $isAudit   = $request->input('is_audit', 0);
 
         $noDokumen = List_form::where('plant', $userPlant)
             ->where('laporan', 'Pemeriksaan Kekuatan Magnet Trap')
@@ -563,12 +564,25 @@ class PemeriksaanKekuatanMagnetTrapController extends Controller
 
         $magnetTraps = PemeriksaanKekuatanMagnetTrap::query()
             ->where('plant_uuid', $userPlant)
+            ->where('is_audit', $isAudit)
             ->when($month, function ($query) use ($month) {
                 $query->whereYear('created_at', substr($month, 0, 4))
                     ->whereMonth('created_at', substr($month, 5, 2));
             })
             ->orderBy('created_at', 'asc')
             ->get();
+
+        if ($request->boolean('check')) {
+            if ($magnetTraps->isEmpty()) {
+                session()->flash('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+            }
+            return response()->json(['exists' => $magnetTraps->isNotEmpty()]);
+        }
+
+        if ($magnetTraps->isEmpty()) {
+            return redirect()->back()
+                ->with('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+        }
 
         $first = $magnetTraps->first();
 
