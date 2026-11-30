@@ -324,9 +324,11 @@ class WashingController extends Controller
         $shift      = $request->input('shift');
         $kode_batch = $request->input('kode_batch');
         $userPlant  = Auth::user()->plant;
+        $isAudit    = $request->input('is_audit', 0);
 
         $items = Washing::with('mincing')
             ->where('plant', $userPlant)
+            ->where('is_audit', $isAudit)
             ->when($search, function ($query) use ($search) {
                 $query->where(function ($q) use ($search) {
                     $q->where('nama_produk', 'like', "%{$search}%")
@@ -350,6 +352,18 @@ class WashingController extends Controller
             ->orderBy('shift', 'asc')
             ->orderBy('pukul', 'asc')
             ->get();
+
+        if ($request->boolean('check')) {
+            if ($items->isEmpty()) {
+                session()->flash('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+            }
+            return response()->json(['exists' => $items->isNotEmpty()]);
+        }
+
+        if ($items->isEmpty()) {
+            return redirect()->back()
+                ->with('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+        }
 
         $noDokumen = List_form::where('plant', $userPlant)
             ->where('laporan', 'Pemeriksaan Washing - Drying')
