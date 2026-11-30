@@ -611,6 +611,7 @@ class PackingController extends Controller
         $shift       = $request->input('shift');
         $nama_produk = $request->input('nama_produk');
         $userPlant   = Auth::user()->plant;
+        $isAudit     = $request->input('is_audit', 0);
 
         $noDokumen = List_form::where('plant', $userPlant)
             ->where('laporan', 'Pemeriksaan Proses Packing')
@@ -618,6 +619,7 @@ class PackingController extends Controller
 
         $packings = Packing::query()
             ->where('plant', $userPlant)
+            ->where('is_audit', $isAudit)
             ->when($date, function ($query) use ($date) {
                 $query->whereDate('date', $date);
             })
@@ -630,6 +632,18 @@ class PackingController extends Controller
             ->orderBy('date', 'asc')
             ->orderBy('shift', 'asc')
             ->get();
+
+        if ($request->boolean('check')) {
+            if ($packings->isEmpty()) {
+                session()->flash('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+            }
+            return response()->json(['exists' => $packings->isNotEmpty()]);
+        }
+
+        if ($packings->isEmpty()) {
+            return redirect()->back()
+                ->with('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+        }
 
         $usernames = $packings
             ->flatMap(fn($p) => [$p->username, $p->nama_produksi, $p->nama_spv])

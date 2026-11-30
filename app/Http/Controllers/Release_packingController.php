@@ -495,126 +495,140 @@ class Release_packingController extends Controller
     }
 
     public function exportPdf(Request $request)
-{
-    $date = $request->input('date');
-    $jenisKemasan = $request->input('jenis_kemasan');
-    $search = $request->input('search');
-    $userPlant = Auth::user()->plant;
+    {
+        $date = $request->input('date');
+        $jenisKemasan = $request->input('jenis_kemasan');
+        $search = $request->input('search');
+        $userPlant = Auth::user()->plant;
+        $isAudit = $request->input('is_audit', 0);
 
-    $release_packings = Release_packing::query()
-        ->where('plant', $userPlant)
-        ->when($search, function ($query) use ($search) {
-            $query->where(function ($q) use ($search) {
-                $q->where('kode_produksi', 'like', "%{$search}%")
-                    ->orWhere('nama_produk', 'like', "%{$search}%");
-            });
-        })
-        ->when($date, function ($query) use ($date) {
-            $query->whereDate('date', $date);
-        })
-        ->when($jenisKemasan, function ($query) use ($jenisKemasan) {
-            $query->where('jenis_kemasan', $jenisKemasan);
-        })
-        ->orderBy('date', 'asc')
-        ->orderBy('created_at', 'asc')
-        ->get();
+        $release_packings = Release_packing::query()
+            ->where('plant', $userPlant)
+            ->where('is_audit', $isAudit)
+            ->when($search, function ($query) use ($search) {
+                $query->where(function ($q) use ($search) {
+                    $q->where('kode_produksi', 'like', "%{$search}%")
+                        ->orWhere('nama_produk', 'like', "%{$search}%");
+                });
+            })
+            ->when($date, function ($query) use ($date) {
+                $query->whereDate('date', $date);
+            })
+            ->when($jenisKemasan, function ($query) use ($jenisKemasan) {
+                $query->where('jenis_kemasan', $jenisKemasan);
+            })
+            ->orderBy('date', 'asc')
+            ->orderBy('created_at', 'asc')
+            ->get();
 
-    $noDokumen = List_form::where('plant', $userPlant)
-        ->where('laporan', 'Data Release Packing')
-        ->value('no_dokumen');
-
-    $firstItem = $release_packings->first();
-
-    $namaQc = $firstItem
-        ? ($firstItem->username_updated ?? $firstItem->username)
-        : null;
-
-    $tanggalQc = $firstItem?->created_at;
-
-    $jumlahDisetujui = $release_packings
-        ->filter(fn($item) => (string) $item->status_spv === '1')
-        ->count();
-
-    $semuaDisetujui = $release_packings->count() > 0
-        && $jumlahDisetujui === $release_packings->count();
-
-    $namaSpv = $semuaDisetujui
-        ? $firstItem->nama_spv
-        : null;
-
-    $tanggalSpv = $semuaDisetujui
-        ? $firstItem->tgl_update_spv
-        : null;
-
-    $keterangan = $release_packings
-        ->values()
-        ->map(function ($item, $index) {
-            $catatan = trim($item->keterangan ?? '');
-
-            if ($catatan === '') {
-                return null;
+        if ($request->boolean('check')) {
+            if ($release_packings->isEmpty()) {
+                session()->flash('error', 'Data tidak ditemukan untuk filter yang dipilih.');
             }
+            return response()->json(['exists' => $release_packings->isNotEmpty()]);
+        }
 
-            return 'Data ke-' . ($index + 1) . ': ' . $catatan;
-        })
-        ->filter()
-        ->unique()
-        ->values();
+        if ($release_packings->isEmpty()) {
+            return redirect()->back()
+                ->with('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+        }
 
-    $perPage = 20;
-    $pages = $release_packings->chunk($perPage);
-    $totalPage = max($pages->count(), 1);
+        $noDokumen = List_form::where('plant', $userPlant)
+            ->where('laporan', 'Data Release Packing')
+            ->value('no_dokumen');
 
-    if ($pages->isEmpty()) {
-        $pages = collect([collect()]);
+        $firstItem = $release_packings->first();
+
+        $namaQc = $firstItem
+            ? ($firstItem->username_updated ?? $firstItem->username)
+            : null;
+
+        $tanggalQc = $firstItem?->created_at;
+
+        $jumlahDisetujui = $release_packings
+            ->filter(fn($item) => (string) $item->status_spv === '1')
+            ->count();
+
+        $semuaDisetujui = $release_packings->count() > 0
+            && $jumlahDisetujui === $release_packings->count();
+
+        $namaSpv = $semuaDisetujui
+            ? $firstItem->nama_spv
+            : null;
+
+        $tanggalSpv = $semuaDisetujui
+            ? $firstItem->tgl_update_spv
+            : null;
+
+        $keterangan = $release_packings
+            ->values()
+            ->map(function ($item, $index) {
+                $catatan = trim($item->keterangan ?? '');
+
+                if ($catatan === '') {
+                    return null;
+                }
+
+                return 'Data ke-' . ($index + 1) . ': ' . $catatan;
+            })
+            ->filter()
+            ->unique()
+            ->values();
+
+        $perPage = 20;
+        $pages = $release_packings->chunk($perPage);
+        $totalPage = max($pages->count(), 1);
+
+        if ($pages->isEmpty()) {
+            $pages = collect([collect()]);
+        }
+
+        if (ob_get_length()) {
+            ob_end_clean();
+        }
+
+        $pdf = new \TCPDF('L', PDF_UNIT, 'A4', true, 'UTF-8', false);
+
+        $pdf->SetCreator(PDF_CREATOR);
+        $pdf->SetAuthor('System');
+        $pdf->SetTitle('Data Release Packing');
+        $pdf->SetSubject('Data Release Packing');
+
+        $pdf->SetPrintHeader(false);
+        $pdf->SetPrintFooter(false);
+
+        $pdf->SetDefaultMonospacedFont(PDF_FONT_MONOSPACED);
+        $pdf->SetMargins(8, 8, 8);
+        $pdf->SetHeaderMargin(0);
+        $pdf->SetFooterMargin(0);
+        $pdf->SetAutoPageBreak(true, 8);
+        $pdf->setImageScale(PDF_IMAGE_SCALE_RATIO);
+        $pdf->SetFont('times', '', 9);
+
+        foreach ($pages as $pageIndex => $pageData) {
+            $pdf->AddPage('L', 'A4');
+
+            $html = view('reports.data-release-packing', [
+                'release_packings' => $pageData,
+                'noDokumen' => $noDokumen,
+                'pageIndex' => $pageIndex,
+                'totalPage' => $totalPage,
+                'perPage' => $perPage,
+                'lastPage' => $pageIndex === $totalPage - 1,
+                'namaQc' => $namaQc,
+                'tanggalQc' => $tanggalQc,
+                'namaSpv' => $namaSpv,
+                'tanggalSpv' => $tanggalSpv,
+                'keterangan' => $keterangan,
+                'semuaDisetujui' => $semuaDisetujui,
+                'date' => $date,
+                'jenisKemasan' => $jenisKemasan,
+            ])->render();
+
+            $pdf->writeHTML($html, true, false, true, false, '');
+        }
+
+        $pdf->Output('Data_Release_Packing_' . date('Ymd_His') . '.pdf', 'I');
+        exit;
     }
-
-    if (ob_get_length()) {
-        ob_end_clean();
-    }
-
-    $pdf = new \TCPDF('L', PDF_UNIT, 'A4', true, 'UTF-8', false);
-
-    $pdf->SetCreator(PDF_CREATOR);
-    $pdf->SetAuthor('System');
-    $pdf->SetTitle('Data Release Packing');
-    $pdf->SetSubject('Data Release Packing');
-
-    $pdf->SetPrintHeader(false);
-    $pdf->SetPrintFooter(false);
-
-    $pdf->SetDefaultMonospacedFont(PDF_FONT_MONOSPACED);
-    $pdf->SetMargins(8, 8, 8);
-    $pdf->SetHeaderMargin(0);
-    $pdf->SetFooterMargin(0);
-    $pdf->SetAutoPageBreak(true, 8);
-    $pdf->setImageScale(PDF_IMAGE_SCALE_RATIO);
-    $pdf->SetFont('times', '', 9);
-
-    foreach ($pages as $pageIndex => $pageData) {
-        $pdf->AddPage('L', 'A4');
-
-        $html = view('reports.data-release-packing', [
-            'release_packings' => $pageData,
-            'noDokumen' => $noDokumen,
-            'pageIndex' => $pageIndex,
-            'totalPage' => $totalPage,
-            'perPage' => $perPage,
-            'lastPage' => $pageIndex === $totalPage - 1,
-            'namaQc' => $namaQc,
-            'tanggalQc' => $tanggalQc,
-            'namaSpv' => $namaSpv,
-            'tanggalSpv' => $tanggalSpv,
-            'keterangan' => $keterangan,
-            'semuaDisetujui' => $semuaDisetujui,
-            'date' => $date,
-            'jenisKemasan' => $jenisKemasan,
-        ])->render();
-
-        $pdf->writeHTML($html, true, false, true, false, '');
-    }
-
-    $pdf->Output('Data_Release_Packing_' . date('Ymd_His') . '.pdf', 'I');
-    exit;
-}
 }

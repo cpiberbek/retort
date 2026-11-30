@@ -652,9 +652,11 @@ class KartonController extends Controller
         $nama_produk = $request->input('nama_produk');
         $search      = $request->input('search');
         $userPlant   = Auth::user()->plant;
+        $isAudit = $request->input('is_audit', 0);
 
         $all = Karton::query()
             ->where('plant', $userPlant)
+            ->where('is_audit', $isAudit)
             ->when($date, function ($query) use ($date) {
                 $query->whereDate('date', $date);
             })
@@ -672,6 +674,18 @@ class KartonController extends Controller
             ->orderBy('date', 'asc')
             ->orderBy('created_at', 'asc')
             ->get();
+        
+        if ($request->boolean('check')) {
+            if ($all->isEmpty()) {
+                session()->flash('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+            }
+            return response()->json(['exists' => $all->isNotEmpty()]);
+        }
+
+        if ($all->isEmpty()) {
+            return redirect()->back()
+                ->with('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+        }
 
         $pages = $all->chunk(4);
 

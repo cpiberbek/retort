@@ -588,191 +588,205 @@ class PrepackingController extends Controller
     }
 
     public function exportPdf(Request $request)
-{
-    $date      = $request->input('date');
-    $search    = $request->input('search');
-    $userPlant = Auth::user()->plant;
+    {
+        $date      = $request->input('date');
+        $search    = $request->input('search');
+        $userPlant = Auth::user()->plant;
+        $isAudit = $request->input('is_audit', 0);
 
-    $prepackings = Prepacking::query()
-        ->where('plant', $userPlant)
-        ->when($date, function ($query) use ($date) {
-            $query->whereDate('date', $date);
-        })
-        ->when($search, function ($query) use ($search) {
-            $uuidMincing = Mincing::where('kode_produksi', 'like', "%{$search}%")
-                ->pluck('uuid')
-                ->toArray();
+        $prepackings = Prepacking::query()
+            ->where('plant', $userPlant)
+            ->where('is_audit', $isAudit)
+            ->when($date, function ($query) use ($date) {
+                $query->whereDate('date', $date);
+            })
+            ->when($search, function ($query) use ($search) {
+                $uuidMincing = Mincing::where('kode_produksi', 'like', "%{$search}%")
+                    ->pluck('uuid')
+                    ->toArray();
 
-            $query->where(function ($q) use ($search, $uuidMincing) {
-                $q->where('username', 'like', "%{$search}%")
-                    ->orWhere('nama_produk', 'like', "%{$search}%");
+                $query->where(function ($q) use ($search, $uuidMincing) {
+                    $q->where('username', 'like', "%{$search}%")
+                        ->orWhere('nama_produk', 'like', "%{$search}%");
 
-                if (!empty($uuidMincing)) {
-                    $q->orWhereIn('kode_produksi', $uuidMincing);
-                } else {
-                    $q->orWhere('kode_produksi', 'like', "%{$search}%");
-                }
-            });
-        })
-        ->orderBy('date', 'asc')
-        ->orderBy('created_at', 'asc')
-        ->get();
+                    if (!empty($uuidMincing)) {
+                        $q->orWhereIn('kode_produksi', $uuidMincing);
+                    } else {
+                        $q->orWhere('kode_produksi', 'like', "%{$search}%");
+                    }
+                });
+            })
+            ->orderBy('date', 'asc')
+            ->orderBy('created_at', 'asc')
+            ->get();
 
-    $noDokumen = List_form::where('plant', $userPlant)
-        ->where('laporan', 'Pemeriksaan Pre Packing')
-        ->value('no_dokumen');
-
-    $dateFilter = $date
-        ? \Carbon\Carbon::parse($date)->format('d-m-Y')
-        : 'Semua Tanggal';
-
-    $kodeMap = \App\Models\Mincing::whereIn(
-        'uuid',
-        $prepackings->pluck('kode_produksi')->filter()->unique()
-    )->pluck('kode_produksi', 'uuid');
-
-    $usernames = $prepackings
-        ->flatMap(fn($p) => [$p->username, $p->nama_spv])
-        ->filter()
-        ->unique()
-        ->values();
-
-    $userMap  = \App\Models\User::whereIn('username', $usernames)->pluck('name', 'username');
-    $namaUser = fn($username) => $username ? ($userMap[$username] ?? $username) : '';
-
-    $toArray = function ($value) {
-        if (is_array($value)) {
-            return $value;
+        if ($request->boolean('check')) {
+        if ($prepackings->isEmpty()) {
+                session()->flash('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+            }
+            return response()->json(['exists' => $prepackings->isNotEmpty()]);
         }
-        if (is_string($value) && $value !== '') {
-            $decoded = json_decode($value, true);
-            return is_array($decoded) ? $decoded : [];
+
+        if ($prepackings->isEmpty()) {
+            return redirect()->back()
+                ->with('error', 'Data tidak ditemukan untuk filter yang dipilih.');
         }
-        return [];
-    };
 
-    $num = fn($v) => is_numeric($v) ? $v + 0 : 0;
+        $noDokumen = List_form::where('plant', $userPlant)
+            ->where('laporan', 'Pemeriksaan Pre Packing')
+            ->value('no_dokumen');
 
-    $rows = [];
+        $dateFilter = $date
+            ? \Carbon\Carbon::parse($date)->format('d-m-Y')
+            : 'Semua Tanggal';
 
-    foreach ($prepackings as $i => $p) {
-        $kondisi = $toArray($p->kondisi_produk);
-        $berat   = $toArray($p->berat_produk);
-        $suhuArr = $toArray($p->suhu_produk);
+        $kodeMap = \App\Models\Mincing::whereIn(
+            'uuid',
+            $prepackings->pluck('kode_produksi')->filter()->unique()
+        )->pluck('kode_produksi', 'uuid');
 
-        $abU = $kondisi['basah_air_ujung'] ?? 0;
-        $akU = $kondisi['kering_air_ujung'] ?? 0;
-        $mbU = $kondisi['basah_minyak_ujung'] ?? 0;
-        $mkU = $kondisi['kering_minyak_ujung'] ?? 0;
+        $usernames = $prepackings
+            ->flatMap(fn($p) => [$p->username, $p->nama_spv])
+            ->filter()
+            ->unique()
+            ->values();
 
-        $abS = $kondisi['basah_air_seal'] ?? 0;
-        $akS = $kondisi['kering_air_seal'] ?? 0;
-        $mbS = $kondisi['basah_minyak_seal'] ?? 0;
-        $mkS = $kondisi['kering_minyak_seal'] ?? 0;
+        $userMap  = \App\Models\User::whereIn('username', $usernames)->pluck('name', 'username');
+        $namaUser = fn($username) => $username ? ($userMap[$username] ?? $username) : '';
 
-        $rows[] = [
-            'no'       => $i + 1,
-            'nama'     => $p->nama_produk ?: '-',
-            'kode'     => $kodeMap[$p->kode_produksi] ?? '-',
-            'conveyor' => $p->conveyor ?: '-',
-            'paraf'    => $namaUser($p->username) ?: '-',
-            'lines'    => [
-                [
-                    'suhu'   => $suhuArr['suhu_1'] ?? $suhuArr[0] ?? '-',
-                    'bagian' => 'Ujung',
-                    'ab'     => $abU,
-                    'ak'     => $akU,
-                    'mb'     => $mbU,
-                    'mk'     => $mkU,
-                    'pcs'    => $berat['pcs_1'] ?? 0,
-                    'toples' => $berat['toples_1'] ?? 0,
+        $toArray = function ($value) {
+            if (is_array($value)) {
+                return $value;
+            }
+            if (is_string($value) && $value !== '') {
+                $decoded = json_decode($value, true);
+                return is_array($decoded) ? $decoded : [];
+            }
+            return [];
+        };
+
+        $num = fn($v) => is_numeric($v) ? $v + 0 : 0;
+
+        $rows = [];
+
+        foreach ($prepackings as $i => $p) {
+            $kondisi = $toArray($p->kondisi_produk);
+            $berat   = $toArray($p->berat_produk);
+            $suhuArr = $toArray($p->suhu_produk);
+
+            $abU = $kondisi['basah_air_ujung'] ?? 0;
+            $akU = $kondisi['kering_air_ujung'] ?? 0;
+            $mbU = $kondisi['basah_minyak_ujung'] ?? 0;
+            $mkU = $kondisi['kering_minyak_ujung'] ?? 0;
+
+            $abS = $kondisi['basah_air_seal'] ?? 0;
+            $akS = $kondisi['kering_air_seal'] ?? 0;
+            $mbS = $kondisi['basah_minyak_seal'] ?? 0;
+            $mkS = $kondisi['kering_minyak_seal'] ?? 0;
+
+            $rows[] = [
+                'no'       => $i + 1,
+                'nama'     => $p->nama_produk ?: '-',
+                'kode'     => $kodeMap[$p->kode_produksi] ?? '-',
+                'conveyor' => $p->conveyor ?: '-',
+                'paraf'    => $namaUser($p->username) ?: '-',
+                'lines'    => [
+                    [
+                        'suhu'   => $suhuArr['suhu_1'] ?? $suhuArr[0] ?? '-',
+                        'bagian' => 'Ujung',
+                        'ab'     => $abU,
+                        'ak'     => $akU,
+                        'mb'     => $mbU,
+                        'mk'     => $mkU,
+                        'pcs'    => $berat['pcs_1'] ?? 0,
+                        'toples' => $berat['toples_1'] ?? 0,
+                    ],
+                    [
+                        'suhu'   => $suhuArr['suhu_2'] ?? $suhuArr[1] ?? '-',
+                        'bagian' => 'Seal',
+                        'ab'     => $abS,
+                        'ak'     => $akS,
+                        'mb'     => $mbS,
+                        'mk'     => $mkS,
+                        'pcs'    => $berat['pcs_2'] ?? 0,
+                        'toples' => $berat['toples_2'] ?? 0,
+                    ],
+                    [
+                        'suhu'   => $suhuArr['suhu_3'] ?? $suhuArr[2] ?? '-',
+                        'bagian' => 'Total',
+                        'ab'     => round($num($abU) + $num($abS), 2),
+                        'ak'     => round(abs(100 - ($num($akU) + $num($akS))), 2),
+                        'mb'     => round($num($mbU) + $num($mbS), 2),
+                        'mk'     => round(abs(100 - ($num($mkU) + $num($mkS))), 2),
+                        'pcs'    => $berat['pcs_3'] ?? 0,
+                        'toples' => $berat['toples_3'] ?? 0,
+                    ],
                 ],
-                [
-                    'suhu'   => $suhuArr['suhu_2'] ?? $suhuArr[1] ?? '-',
-                    'bagian' => 'Seal',
-                    'ab'     => $abS,
-                    'ak'     => $akS,
-                    'mb'     => $mbS,
-                    'mk'     => $mkS,
-                    'pcs'    => $berat['pcs_2'] ?? 0,
-                    'toples' => $berat['toples_2'] ?? 0,
-                ],
-                [
-                    'suhu'   => $suhuArr['suhu_3'] ?? $suhuArr[2] ?? '-',
-                    'bagian' => 'Total',
-                    'ab'     => round($num($abU) + $num($abS), 2),
-                    'ak'     => round(abs(100 - ($num($akU) + $num($akS))), 2),
-                    'mb'     => round($num($mbU) + $num($mbS), 2),
-                    'mk'     => round(abs(100 - ($num($mkU) + $num($mkS))), 2),
-                    'pcs'    => $berat['pcs_3'] ?? 0,
-                    'toples' => $berat['toples_3'] ?? 0,
-                ],
-            ],
-        ];
-    }
+            ];
+        }
 
-    $pages = empty($rows) ? [[]] : array_chunk($rows, 6);
+        $pages = empty($rows) ? [[]] : array_chunk($rows, 6);
 
-    $catatan = $prepackings
-        ->filter(fn($p) => !empty(trim((string) $p->catatan)))
-        ->map(fn($p) => ($kodeMap[$p->kode_produksi] ?? '-') . ': ' . trim($p->catatan))
-        ->implode(', ');
+        $catatan = $prepackings
+            ->filter(fn($p) => !empty(trim((string) $p->catatan)))
+            ->map(fn($p) => ($kodeMap[$p->kode_produksi] ?? '-') . ': ' . trim($p->catatan))
+            ->implode(', ');
 
-    $first        = $prepackings->first();
-    $pemeriksa    = $first ? $namaUser(trim((string) $first->username)) : '';
-    $tglPemeriksa = ($first && $first->created_at)
-        ? \Carbon\Carbon::parse($first->created_at)->format('d-m-Y')
-        : '';
-
-    $semuaDisetujui = $prepackings->isNotEmpty()
-        && $prepackings->every(fn($p) => !empty($p->nama_spv));
-
-    $spv    = '';
-    $tglSpv = '';
-
-    if ($semuaDisetujui) {
-        $spv    = $namaUser(trim((string) $first->nama_spv));
-        $tglSpv = $first->tgl_update_spv
-            ? \Carbon\Carbon::parse($first->tgl_update_spv)->format('d-m-Y')
+        $first        = $prepackings->first();
+        $pemeriksa    = $first ? $namaUser(trim((string) $first->username)) : '';
+        $tglPemeriksa = ($first && $first->created_at)
+            ? \Carbon\Carbon::parse($first->created_at)->format('d-m-Y')
             : '';
+
+        $semuaDisetujui = $prepackings->isNotEmpty()
+            && $prepackings->every(fn($p) => !empty($p->nama_spv));
+
+        $spv    = '';
+        $tglSpv = '';
+
+        if ($semuaDisetujui) {
+            $spv    = $namaUser(trim((string) $first->nama_spv));
+            $tglSpv = $first->tgl_update_spv
+                ? \Carbon\Carbon::parse($first->tgl_update_spv)->format('d-m-Y')
+                : '';
+        }
+
+        if (ob_get_length()) {
+            ob_end_clean();
+        }
+
+        $pdf = new \TCPDF('L', PDF_UNIT, 'F4', true, 'UTF-8', false);
+
+        $pdf->SetCreator(PDF_CREATOR);
+        $pdf->SetTitle('Pemeriksaan Pre Packing');
+
+        $pdf->SetPrintHeader(false);
+        $pdf->SetPrintFooter(false);
+
+        $pdf->SetMargins(5, 5, 5);
+        $pdf->SetAutoPageBreak(true, 5);
+
+        $pdf->SetFont('helvetica', '', 6);
+        $pdf->AddPage();
+
+        $html = view('reports.pengecekan-pre-packing', compact(
+            'pages',
+            'dateFilter',
+            'noDokumen',
+            'catatan',
+            'pemeriksa',
+            'tglPemeriksa',
+            'spv',
+            'tglSpv',
+            'semuaDisetujui'
+        ))->render();
+
+        $pdf->writeHTML($html, true, false, true, false, '');
+
+        $pdf->Output('Pemeriksaan_Pre_Packing_' . date('Ymd_His') . '.pdf', 'I');
+
+        exit();
     }
-
-    if (ob_get_length()) {
-        ob_end_clean();
-    }
-
-    $pdf = new \TCPDF('L', PDF_UNIT, 'F4', true, 'UTF-8', false);
-
-    $pdf->SetCreator(PDF_CREATOR);
-    $pdf->SetTitle('Pemeriksaan Pre Packing');
-
-    $pdf->SetPrintHeader(false);
-    $pdf->SetPrintFooter(false);
-
-    $pdf->SetMargins(5, 5, 5);
-    $pdf->SetAutoPageBreak(true, 5);
-
-    $pdf->SetFont('helvetica', '', 6);
-    $pdf->AddPage();
-
-    $html = view('reports.pengecekan-pre-packing', compact(
-        'pages',
-        'dateFilter',
-        'noDokumen',
-        'catatan',
-        'pemeriksa',
-        'tglPemeriksa',
-        'spv',
-        'tglSpv',
-        'semuaDisetujui'
-    ))->render();
-
-    $pdf->writeHTML($html, true, false, true, false, '');
-
-    $pdf->Output('Pemeriksaan_Pre_Packing_' . date('Ymd_His') . '.pdf', 'I');
-
-    exit();
-}
 
     public function exportExcel(Request $request)
     {
@@ -780,6 +794,43 @@ class PrepackingController extends Controller
             $date = $request->input('date');
             $userPlant = Auth::user()->plant;
             $search = $request->input('search');
+            $isAudit = $request->input('is_audit', 0);
+
+            $prepackings = Prepacking::query()
+                ->where('plant', $userPlant)
+                ->where('is_audit', $isAudit)
+                ->when($date, function ($query) use ($date) {
+                    $query->whereDate('date', $date);
+                })
+                ->when($search, function ($query) use ($search) {
+                    $uuidMincing = Mincing::where('kode_produksi', 'like', "%{$search}%")
+                        ->pluck('uuid')
+                        ->toArray();
+
+                    $query->where(function ($q) use ($search, $uuidMincing) {
+                        $q->where('username', 'like', "%{$search}%")
+                            ->orWhere('nama_produk', 'like', "%{$search}%");
+
+                        if (!empty($uuidMincing)) {
+                            $q->orWhereIn('kode_produksi', $uuidMincing);
+                        }
+                    });
+                })
+                ->orderBy('date', 'asc')
+                ->orderBy('created_at', 'asc')
+                ->get();
+
+            if ($request->boolean('check')) {
+                if ($prepackings->isEmpty()) {
+                    session()->flash('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+                }
+                return response()->json(['exists' => $prepackings->isNotEmpty()]);
+            }
+
+            if ($prepackings->isEmpty()) {
+                return redirect()->back()
+                    ->with('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+            }
 
             $templatePath = app_path('templates/pre_packing.xlsx');
 

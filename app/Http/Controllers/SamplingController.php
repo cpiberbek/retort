@@ -606,146 +606,160 @@ class SamplingController extends Controller
     }
 
     public function exportPdf(Request $request)
-{
-    $date        = $request->input('date');
-    $shift       = $request->input('shift');
-    $nama_produk = $request->input('nama_produk');
-    $userPlant   = Auth::user()->plant;
+    {
+        $date        = $request->input('date');
+        $shift       = $request->input('shift');
+        $nama_produk = $request->input('nama_produk');
+        $userPlant   = Auth::user()->plant;
+        $isAudit = $request->input('is_audit', 0);
 
-    $samplings = Sampling::query()
-        ->where('plant', $userPlant)
-        ->when($date, function ($query) use ($date) {
-            $query->whereDate('date', $date);
-        })
-        ->when($shift, function ($query) use ($shift) {
-            $query->where('shift', $shift);
-        })
-        ->when($nama_produk, function ($query) use ($nama_produk) {
-            $query->where('nama_produk', $nama_produk);
-        })
-        ->orderBy('date', 'asc')
-        ->orderBy('shift', 'asc')
-        ->get();
+        $samplings = Sampling::query()
+            ->where('plant', $userPlant)
+            ->where('is_audit', $isAudit)
+            ->when($date, function ($query) use ($date) {
+                $query->whereDate('date', $date);
+            })
+            ->when($shift, function ($query) use ($shift) {
+                $query->where('shift', $shift);
+            })
+            ->when($nama_produk, function ($query) use ($nama_produk) {
+                $query->where('nama_produk', $nama_produk);
+            })
+            ->orderBy('date', 'asc')
+            ->orderBy('shift', 'asc')
+            ->get();
 
-    $noDokumen = List_form::where('plant', $userPlant)
-        ->where('laporan', 'Data Sampling Produk')
-        ->value('no_dokumen');
-
-    $dateFilter  = $date ? \Carbon\Carbon::parse($date)->format('d-m-Y') : 'All Dates';
-    $shiftFilter = $shift ?: 'Semua Shift';
-
-    $usernames = $samplings
-        ->flatMap(fn($s) => [$s->username, $s->nama_spv])
-        ->filter()
-        ->unique()
-        ->values();
-
-    $userMap  = \App\Models\User::whereIn('username', $usernames)->pluck('name', 'username');
-    $namaUser = fn($username) => $username ? ($userMap[$username] ?? $username) : '';
-
-    $fields = [
-        'jamur', 'lendir', 'klip_tajam', 'pin_hole', 'air_trap_pvdc', 'air_trap_produk',
-        'keriput', 'bengkok', 'non_kode', 'over_lap', 'kecil', 'terjepit',
-        'double_klip', 'seal_halus', 'basah', 'dll',
-    ];
-
-    $labels = [
-        'Jamur', 'Lendir', 'Klip Tajam', 'Pin hole', 'Air Trap PVDC', 'Air Trap Produk',
-        'Keriput', 'Bengkok', 'Non Kode', 'Over lap', 'Kecil', 'Terjepit',
-        'Double klip', 'Seal Halus / Lepas', 'Basah', 'Dll',
-    ];
-
-    $rows = [];
-
-    foreach ($samplings as $index => $s) {
-        $values = [];
-        foreach ($fields as $f) {
-            $v        = $s->{$f} ?? null;
-            $values[] = ($v === null || $v === '') ? '-' : $v;
+        if ($request->boolean('check')) {
+            if ($samplings->isEmpty()) {
+                session()->flash('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+            }
+            return response()->json(['exists' => $samplings->isNotEmpty()]);
         }
 
-        $rows[] = [
-            'no'     => $index + 1,
-            'jenis'  => $s->jenis_sampel ?? '-',
-            'nama'   => $s->nama_produk ?? '-',
-            'kode'   => $s->kode_produksi ?? '-',
-            'jumlah' => $s->jumlah ? trim($s->jumlah . ' ' . ($s->jenis_kemasan ?? '')) : '-',
-            'values' => $values,
-            'paraf'  => $namaUser($s->username) ?: '-',
-        ];
-    }
+        if ($samplings->isEmpty()) {
+            return redirect()->back()
+                ->with('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+        }
 
-    $pages = empty($rows) ? [[]] : array_chunk($rows, 20);
+        $noDokumen = List_form::where('plant', $userPlant)
+            ->where('laporan', 'Data Sampling Produk')
+            ->value('no_dokumen');
 
-    $catatanList = $samplings
-        ->filter(fn($s) => !empty($s->catatan))
-        ->map(fn($s) => ($s->kode_produksi ?? '-') . ' : ' . $s->catatan)
-        ->values()
-        ->all();
+        $dateFilter  = $date ? \Carbon\Carbon::parse($date)->format('d-m-Y') : 'All Dates';
+        $shiftFilter = $shift ?: 'Semua Shift';
 
-    $first        = $samplings->first();
-    $pemeriksa    = $first ? $namaUser(trim((string) $first->username)) : '';
-    $tglPemeriksa = ($first && $first->created_at)
-        ? \Carbon\Carbon::parse($first->created_at)->format('d-m-Y')
-        : '';
-
-    $semuaDisetujui = $samplings->count() > 0
-        && $samplings->every(fn($s) => !empty($s->nama_spv));
-
-    $spv    = '';
-    $tglSpv = '';
-
-    if ($semuaDisetujui) {
-        $spv = $samplings->pluck('nama_spv')
+        $usernames = $samplings
+            ->flatMap(fn($s) => [$s->username, $s->nama_spv])
             ->filter()
             ->unique()
-            ->map(fn($u) => $namaUser(trim((string) $u)))
-            ->implode(', ');
+            ->values();
 
-        $spvRow = $samplings->first(fn($s) => !empty($s->tgl_update_spv));
-        $tglSpv = $spvRow
-            ? \Carbon\Carbon::parse($spvRow->tgl_update_spv)->format('d-m-Y')
+        $userMap  = \App\Models\User::whereIn('username', $usernames)->pluck('name', 'username');
+        $namaUser = fn($username) => $username ? ($userMap[$username] ?? $username) : '';
+
+        $fields = [
+            'jamur', 'lendir', 'klip_tajam', 'pin_hole', 'air_trap_pvdc', 'air_trap_produk',
+            'keriput', 'bengkok', 'non_kode', 'over_lap', 'kecil', 'terjepit',
+            'double_klip', 'seal_halus', 'basah', 'dll',
+        ];
+
+        $labels = [
+            'Jamur', 'Lendir', 'Klip Tajam', 'Pin hole', 'Air Trap PVDC', 'Air Trap Produk',
+            'Keriput', 'Bengkok', 'Non Kode', 'Over lap', 'Kecil', 'Terjepit',
+            'Double klip', 'Seal Halus / Lepas', 'Basah', 'Dll',
+        ];
+
+        $rows = [];
+
+        foreach ($samplings as $index => $s) {
+            $values = [];
+            foreach ($fields as $f) {
+                $v        = $s->{$f} ?? null;
+                $values[] = ($v === null || $v === '') ? '-' : $v;
+            }
+
+            $rows[] = [
+                'no'     => $index + 1,
+                'jenis'  => $s->jenis_sampel ?? '-',
+                'nama'   => $s->nama_produk ?? '-',
+                'kode'   => $s->kode_produksi ?? '-',
+                'jumlah' => $s->jumlah ? trim($s->jumlah . ' ' . ($s->jenis_kemasan ?? '')) : '-',
+                'values' => $values,
+                'paraf'  => $namaUser($s->username) ?: '-',
+            ];
+        }
+
+        $pages = empty($rows) ? [[]] : array_chunk($rows, 20);
+
+        $catatanList = $samplings
+            ->filter(fn($s) => !empty($s->catatan))
+            ->map(fn($s) => ($s->kode_produksi ?? '-') . ' : ' . $s->catatan)
+            ->values()
+            ->all();
+
+        $first        = $samplings->first();
+        $pemeriksa    = $first ? $namaUser(trim((string) $first->username)) : '';
+        $tglPemeriksa = ($first && $first->created_at)
+            ? \Carbon\Carbon::parse($first->created_at)->format('d-m-Y')
             : '';
+
+        $semuaDisetujui = $samplings->count() > 0
+            && $samplings->every(fn($s) => !empty($s->nama_spv));
+
+        $spv    = '';
+        $tglSpv = '';
+
+        if ($semuaDisetujui) {
+            $spv = $samplings->pluck('nama_spv')
+                ->filter()
+                ->unique()
+                ->map(fn($u) => $namaUser(trim((string) $u)))
+                ->implode(', ');
+
+            $spvRow = $samplings->first(fn($s) => !empty($s->tgl_update_spv));
+            $tglSpv = $spvRow
+                ? \Carbon\Carbon::parse($spvRow->tgl_update_spv)->format('d-m-Y')
+                : '';
+        }
+
+        if (ob_get_length()) {
+            ob_end_clean();
+        }
+
+        $pdf = new \TCPDF('L', PDF_UNIT, 'F4', true, 'UTF-8', false);
+
+        $pdf->SetCreator(PDF_CREATOR);
+        $pdf->SetTitle('Data Sampling Produk');
+
+        $pdf->SetPrintHeader(false);
+        $pdf->SetPrintFooter(false);
+
+        $pdf->SetMargins(5, 5, 5);
+        $pdf->SetAutoPageBreak(true, 5);
+
+        $pdf->SetFont('helvetica', '', 6);
+        $pdf->AddPage();
+
+        $html = view('reports.data-sampling-produk', compact(
+            'pages',
+            'labels',
+            'dateFilter',
+            'shiftFilter',
+            'catatanList',
+            'noDokumen',
+            'pemeriksa',
+            'tglPemeriksa',
+            'spv',
+            'tglSpv',
+            'semuaDisetujui'
+        ))->render();
+
+        $pdf->writeHTML($html, true, false, true, false, '');
+
+        $pdf->Output('Data_Sampling_Produk_' . date('Ymd_His') . '.pdf', 'I');
+
+        exit();
     }
-
-    if (ob_get_length()) {
-        ob_end_clean();
-    }
-
-    $pdf = new \TCPDF('L', PDF_UNIT, 'F4', true, 'UTF-8', false);
-
-    $pdf->SetCreator(PDF_CREATOR);
-    $pdf->SetTitle('Data Sampling Produk');
-
-    $pdf->SetPrintHeader(false);
-    $pdf->SetPrintFooter(false);
-
-    $pdf->SetMargins(5, 5, 5);
-    $pdf->SetAutoPageBreak(true, 5);
-
-    $pdf->SetFont('helvetica', '', 6);
-    $pdf->AddPage();
-
-    $html = view('reports.data-sampling-produk', compact(
-        'pages',
-        'labels',
-        'dateFilter',
-        'shiftFilter',
-        'catatanList',
-        'noDokumen',
-        'pemeriksa',
-        'tglPemeriksa',
-        'spv',
-        'tglSpv',
-        'semuaDisetujui'
-    ))->render();
-
-    $pdf->writeHTML($html, true, false, true, false, '');
-
-    $pdf->Output('Data_Sampling_Produk_' . date('Ymd_His') . '.pdf', 'I');
-
-    exit();
-}
 
     public function exportExcel(Request $request)
     {
@@ -754,6 +768,26 @@ class SamplingController extends Controller
             $shift = $request->input('shift');
             $namaProduk = $request->input('nama_produk');
             $userPlant = Auth::user()->plant;
+            $isAudit = $request->input('is_audit', 0);
+
+            $data = Sampling::where('plant', $userPlant)
+                ->where('is_audit', $isAudit)
+                ->when($date, fn($q) => $q->whereDate('date', $date))
+                ->when($shift, fn($q) => $q->where('shift', $shift))
+                ->when($namaProduk, fn($q) => $q->where('nama_produk', $namaProduk))
+                ->get();
+
+            if ($request->boolean('check')) {
+                if ($data->isEmpty()) {
+                    session()->flash('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+                }
+                return response()->json(['exists' => $data->isNotEmpty()]);
+            }
+
+            if ($data->isEmpty()) {
+                return redirect()->back()
+                    ->with('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+            }
 
             $templatePath = app_path('templates/data_sampling_produk.xlsx');
 
@@ -768,12 +802,6 @@ class SamplingController extends Controller
             $filename = 'Sampling_Produk_' .
                 \Carbon\Carbon::parse($date)->format('d-m-Y') .
                 '_Shift' . $shift . '.xlsx';
-
-            $data = Sampling::where('plant', $userPlant)
-                ->when($date, fn($q) => $q->whereDate('date', $date))
-                ->when($shift, fn($q) => $q->where('shift', $shift))
-                ->when($namaProduk, fn($q) => $q->where('nama_produk', $namaProduk))
-                ->get();
 
             $hari = new RichText();
             $hari->createText('Hari/Tanggal : ');

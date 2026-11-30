@@ -652,9 +652,11 @@ class OrganoleptikController extends Controller
         $shift       = $request->input('shift');
         $nama_produk = $request->input('nama_produk');
         $userPlant   = Auth::user()->plant;
+        $isAudit = $request->input('is_audit', 0);
 
         $organoleptiks = Organoleptik::query()
             ->where('plant', $userPlant)
+            ->where('is_audit', $isAudit)
             ->when($date, function ($query) use ($date) {
                 $query->whereDate('date', $date);
             })
@@ -667,6 +669,18 @@ class OrganoleptikController extends Controller
             ->orderBy('date', 'asc')
             ->orderBy('shift', 'asc')
             ->get();
+
+        if ($request->boolean('check')) {
+            if ($organoleptiks->isEmpty()) {
+                session()->flash('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+            }
+            return response()->json(['exists' => $organoleptiks->isNotEmpty()]);
+        }
+
+        if ($organoleptiks->isEmpty()) {
+            return redirect()->back()
+                ->with('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+        }
 
         $noDokumen = List_form::where('plant', $userPlant)
             ->where('laporan', 'Pemeriksaan Organoleptik')
