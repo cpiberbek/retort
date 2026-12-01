@@ -181,7 +181,7 @@
     <tr>
         <td width="60%"></td>
 
-        <td width="20%">
+        {{-- <td width="20%">
             Dibuat oleh :<br>
 
             @if($namaPemeriksa)
@@ -205,7 +205,7 @@
             @elseif(!$semuaDisetujui)
                 <i>Belum semua entry disetujui</i>
             @endif
-        </td>
+        </td> --}}
     </tr>
 </table>
 

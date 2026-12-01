@@ -409,6 +409,10 @@
                                                                     <td>{{ $dep->sisa_adonan ?? '-' }}</td>
                                                                 </tr>
                                                                 <tr>
+                                                                    <th>Kebocoran</th>
+                                                                    <td>{{ $dep->kebocoran ?? '-' }}</td>
+                                                                </tr>
+                                                                <tr>
                                                                     <th>Kekuatan Seal</th>
                                                                     <td>{{ $dep->kekuatan_seal ?? '-' }}</td>
                                                                 </tr>

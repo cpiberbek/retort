@@ -156,7 +156,7 @@
                     @endif
                 </td>
 
-                <td width="20%" align="center" style="vertical-align: top;">
+                {{-- <td width="20%" align="center" style="vertical-align: top;">
                     Dibuat oleh :<br>
                     @if($namaPemeriksa)
                         
@@ -176,7 +176,7 @@
                         <u>{{ $namaSpv }}</u><br>
                         SPV QC
                     @endif
-                </td>
+                </td> --}}
             </tr>
         </table>
 

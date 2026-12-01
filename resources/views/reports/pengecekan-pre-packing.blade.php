@@ -177,7 +177,7 @@
                     {{ $catatan ?: '-' }}
                 </td>
 
-                <td width="20%" align="center" style="vertical-align: top;">
+                {{-- <td width="20%" align="center" style="vertical-align: top;">
                     Dibuat oleh :<br>
                     @if($namaPemeriksa)
                         <br>
@@ -197,7 +197,7 @@
                     @elseif(!$semuaDisetujui && !empty($pages[0]))
                         <i>Belum semua entry disetujui</i>
                     @endif
-                </td>
+                </td> --}}
             </tr>
         </table>
 
