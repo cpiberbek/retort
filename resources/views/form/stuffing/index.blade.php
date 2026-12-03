@@ -210,6 +210,33 @@
             </div>
         </div>
     </div>
+    
+    <div class="modal fade" id="exportTypeModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Export Jenis Data</h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    <div class="d-flex" style="gap: 0.5rem;">
+                        <button type="button" class="btn"
+                            style="flex: 1 1 0; font-weight: 600; background: #fff; color: #6f42c1; border: 2px solid #6f42c1; border-radius: 8px;"
+                            data-audit="0">
+                            <i class="bi bi-clipboard-check"></i> Operasional
+                        </button>
+                        <button type="button" class="btn"
+                            style="flex: 1 1 0; font-weight: 600; background: #6f42c1; color: #fff; border: 2px solid #6f42c1; border-radius: 8px;"
+                            data-audit="1">
+                            <i class="bi bi-shield-check"></i> Audit
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 
 
 
@@ -343,41 +370,52 @@
                                                                 <strong class="text-primary d-block mb-1 text-start" style="font-size: 0.8rem;">
                                                                     Stuffing #{{ $index + 1 }} (Mesin: {{ $item['kode_mesin'] ?? '-' }})
                                                                 </strong>
+
                                                                 <table class="table table-bordered table-striped table-sm text-center align-middle mb-0">
                                                                     <tbody>
                                                                         @php
-                                                                        $fields = [
-                                                                            ['type'=>'title', 'label'=>'Parameter Adonan'],
-                                                                            ['type'=>'field', 'label'=>'Suhu (°C)', 'key'=>'suhu'],
-                                                                            ['type'=>'field', 'label'=>'Sensori', 'key'=>'sensori'],
-                                                                            ['type'=>'title', 'label'=>'Parameter Stuffing'],
-                                                                            ['type'=>'field', 'label'=>'Kecepatan Stuffing', 'key'=>'kecepatan_stuffing'],
-                                                                            ['type'=>'field', 'label'=>'Panjang/pcs (cm)', 'key'=>'panjang_pcs'],
-                                                                            ['type'=>'field', 'label'=>'Berat/pcs (gr)', 'key'=>'berat_pcs'],
-                                                                            ['type'=>'field', 'label'=>'Kebersihan Seal', 'key'=>'kebersihan_seal'],
-                                                                            ['type'=>'field', 'label'=>'Kekuatan Seal', 'key'=>'kekuatan_seal'],
-                                                                            ['type'=>'field', 'label'=>'Diameter Klip (mm)', 'key'=>'diameter_klip'],
-                                                                            ['type'=>'field', 'label'=>'Print Kode', 'key'=>'print_kode'],
-                                                                            ['type'=>'field', 'label'=>'Lebar Cassing (mm)', 'key'=>'lebar_cassing'],
-                                                                            ['type'=>'field', 'label'=>'Catatan', 'key'=>'catatan'],
-                                                                        ];
+                                                                            $fields = [
+                                                                                ['type' => 'title', 'label' => 'Parameter Adonan'],
+                                                                                ['type' => 'field', 'label' => 'Suhu (°C)', 'key' => 'suhu'],
+                                                                                ['type' => 'field', 'label' => 'Sensori', 'key' => 'sensori'],
+                                                                                ['type' => 'title', 'label' => 'Parameter Stuffing'],
+                                                                                ['type' => 'field', 'label' => 'Kecepatan Stuffing', 'key' => 'kecepatan_stuffing'],
+                                                                                ['type' => 'field', 'label' => 'Panjang/pcs (cm)', 'key' => 'panjang_pcs'],
+                                                                                ['type' => 'field', 'label' => 'Berat/pcs (gr)', 'key' => 'berat_pcs'],
+                                                                                ['type' => 'field', 'label' => 'Cek Vakum', 'key' => 'cek_vakum'],
+                                                                                ['type' => 'field', 'label' => 'Kebersihan Seal', 'key' => 'kebersihan_seal'],
+                                                                                ['type' => 'field', 'label' => 'Kekuatan Seal', 'key' => 'kekuatan_seal'],
+                                                                                ['type' => 'field', 'label' => 'Diameter Klip (mm)', 'key' => 'diameter_klip'],
+                                                                                ['type' => 'field', 'label' => 'Print Kode', 'key' => 'print_kode'],
+                                                                                ['type' => 'field', 'label' => 'Lebar Cassing (mm)', 'key' => 'lebar_cassing'],
+                                                                                ['type' => 'field', 'label' => 'Catatan', 'key' => 'catatan'],
+                                                                            ];
                                                                         @endphp
 
                                                                         @foreach($fields as $f)
                                                                             @if($f['type'] === 'title')
                                                                                 <tr class="table-secondary">
-                                                                                    <td class="text-start fw-bold" colspan="2" style="font-size: 0.75rem;">{{ $f['label'] }}</td>
+                                                                                    <td class="text-start fw-bold" colspan="2" style="font-size: 0.75rem;">
+                                                                                        {{ $f['label'] }}
+                                                                                    </td>
                                                                                 </tr>
                                                                             @else
                                                                                 <tr>
-                                                                                    <td class="text-start" style="font-size: 0.75rem;">{{ $f['label'] }}</td>
+                                                                                    <td class="text-start" style="font-size: 0.75rem;">
+                                                                                        {{ $f['label'] }}
+                                                                                    </td>
                                                                                     @php
-                                                                                    $value = $item[$f['key']] ?? null;
-                                                                                    $display = in_array($f['key'], ['sensori','kebersihan_seal','kekuatan_seal','print_kode'])
-                                                                                        ? (!empty($value) && $value === 'OK' ? '✔' : ($value === 'Tidak OK' ? '❌' : '-'))
-                                                                                        : ($value ?? '-');
+                                                                                        $value = $item[$f['key']] ?? null;
+
+                                                                                        $display = in_array($f['key'], ['sensori', 'kebersihan_seal', 'kekuatan_seal', 'print_kode'])
+                                                                                            ? (!empty($value) && $value === 'OK' ? '✔' : ($value === 'Tidak OK' ? '❌' : '-'))
+                                                                                            : ($f['key'] === 'cek_vakum'
+                                                                                                ? ($value === 'Ok' ? '✔' : ($value === 'Tidak Ok' ? '❌' : '-'))
+                                                                                                : ($value ?? '-'));
                                                                                     @endphp
-                                                                                    <td style="font-size: 0.75rem;">{{ $display }}</td>
+                                                                                    <td style="font-size: 0.75rem;">
+                                                                                        {{ $display }}
+                                                                                    </td>
                                                                                 </tr>
                                                                             @endif
                                                                         @endforeach
@@ -622,24 +660,70 @@
                 return true;
             }
 
-            function handleExport(route) {
+            let pendingExport = null;
+
+            const exportTypeModal = new bootstrap.Modal(document.getElementById('exportTypeModal'));
+
+            function handleExport(route, target = '_blank') {
                 if (!validateExport()) return;
 
-                const formData = new FormData(form);
-                const exportUrl = route + '?' + new URLSearchParams(formData).toString();
-
-                window.open(exportUrl, '_blank');
+                pendingExport = { route, target };
+                exportTypeModal.show();
             }
+
+            document.querySelectorAll('#exportTypeModal [data-audit]').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    if (!pendingExport) return;
+
+                    const { route, target } = pendingExport;
+                    pendingExport = null;
+
+                    const params = new URLSearchParams(new FormData(form));
+                    params.set('is_audit', btn.dataset.audit);
+
+                    exportTypeModal.hide();
+
+                    const win = target === '_blank' ? window.open('', '_blank') : null;
+
+                    try {
+                        const checkParams = new URLSearchParams(params);
+                        checkParams.set('check', '1');
+
+                        const res = await fetch(route + '?' + checkParams.toString(), {
+                            headers: { 'Accept': 'application/json' }
+                        });
+                        const json = await res.json();
+
+                        if (!json.exists) {
+                            if (win) win.close();
+                            window.location.reload(); 
+                            return;
+                        }
+                    } catch (e) {
+                        if (win) win.close();
+                        window.location.reload();
+                        return;
+                    }
+
+                    const url = route + '?' + params.toString();
+
+                    if (win) {
+                        win.location.href = url;    
+                    } else {
+                        window.location.href = url; 
+                    }
+                });
+            });
 
             if (exportPdfBtn) {
                 exportPdfBtn.addEventListener('click', () => {
-                    handleExport("{{ route('stuffing.exportPdf') }}");
+                    handleExport("{{ route('stuffing.exportPdf') }}", '_blank');
                 });
             }
 
             if (exportExcelBtn) {
                 exportExcelBtn.addEventListener('click', () => {
-                    handleExport("{{ route('stuffing.exportExcel') }}");
+                    handleExport("{{ route('stuffing.exportExcel') }}", '_self');
                 });
             }
         });

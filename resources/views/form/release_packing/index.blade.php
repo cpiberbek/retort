@@ -26,14 +26,9 @@
                     </a>
                 @endcan
                 @can('can access export')
-                    <a href="{{ route('release_packing.exportPdf', [
-                        'date' => request('date'),
-                        'jenis_kemasan' => request('jenis_kemasan'),
-                        'search' => request('search'),
-                    ]) }}"
-                        target="_blank" class="btn btn-danger" id="exportPdfBtn">
+                     <button type="button" class="btn btn-danger" id="exportPdfBtn">
                         <i class="bi bi-file-earmark-pdf"></i> Export PDF
-                    </a>
+                    </button>
                 @endcan
                 @can('can access verification button')
                     <button type="button" class="btn btn-primary" id="multiVerificationBtn">
@@ -179,9 +174,36 @@
                         sebelum melakukan export.
                     </div>
                     <div class="modal-footer">
-                        <button type="button" class="btn btn-primary" data-bs-dismiss="modal">
+                        <button type="button" class="btn btn-primary" data-dismiss="modal">
                             OK
                         </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="modal fade" id="exportTypeModal" tabindex="-1">
+            <div class="modal-dialog modal-dialog-centered modal-sm">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Export Jenis Data</h5>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                            <span aria-hidden="true">&times;</span>
+                        </button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="d-flex" style="gap: 0.5rem;">
+                            <button type="button" class="btn"
+                                style="flex: 1 1 0; font-weight: 600; background: #fff; color: #6f42c1; border: 2px solid #6f42c1; border-radius: 8px;"
+                                data-audit="0">
+                                <i class="bi bi-clipboard-check"></i> Operasional
+                            </button>
+                            <button type="button" class="btn"
+                                style="flex: 1 1 0; font-weight: 600; background: #6f42c1; color: #fff; border: 2px solid #6f42c1; border-radius: 8px;"
+                                data-audit="1">
+                                <i class="bi bi-shield-check"></i> Audit
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -191,27 +213,9 @@
             document.addEventListener('DOMContentLoaded', () => {
                 const search = document.getElementById('search');
                 const date = document.getElementById('filter_date');
-                const jenis_kemasan = document.getElementById('filter_jenis_kemasan');
-                const form = document.getElementById('filterForm');
-                let timer;
-
-                search.addEventListener('input', () => {
-                    clearTimeout(timer);
-                    timer = setTimeout(() => form.submit(), 500);
-                });
-
-                date.addEventListener('change', () => form.submit());
-                jenis_kemasan.addEventListener('change', () => form.submit());
-            });
-        </script>
-
-        <script>
-            document.addEventListener('DOMContentLoaded', () => {
-                const search = document.getElementById('search');
-                const date = document.getElementById('filter_date');
                 const jenisKemasan = document.getElementById('filter_jenis_kemasan');
                 const form = document.getElementById('filterForm');
-                const exportBtn = document.getElementById('exportPdfBtn');
+                const exportPdfBtn = document.getElementById('exportPdfBtn');
                 let timer;
 
                 search.addEventListener('input', () => {
@@ -222,12 +226,69 @@
                 date.addEventListener('change', () => form.submit());
                 jenisKemasan.addEventListener('change', () => form.submit());
 
-                exportBtn.addEventListener('click', function(e) {
+                let pendingExport = null;
+
+                const exportTypeModal = new bootstrap.Modal(document.getElementById('exportTypeModal'));
+
+                function handleExport(route, target = '_blank') {
                     if (search.value.trim() === '' || date.value === '') {
-                        e.preventDefault();
-                        $('#warningModal').modal('show');
+                        new bootstrap.Modal(document.getElementById('warningModal')).show();
+                        return;
                     }
+
+                    pendingExport = { route, target };
+                    exportTypeModal.show();
+                }
+
+                document.querySelectorAll('#exportTypeModal [data-audit]').forEach(btn => {
+                    btn.addEventListener('click', async () => {
+                        if (!pendingExport) return;
+
+                        const { route, target } = pendingExport;
+                        pendingExport = null;
+
+                        const params = new URLSearchParams(new FormData(form));
+                        params.set('is_audit', btn.dataset.audit);
+
+                        exportTypeModal.hide();
+
+                        const win = target === '_blank' ? window.open('', '_blank') : null;
+
+                        try {
+                            const checkParams = new URLSearchParams(params);
+                            checkParams.set('check', '1');
+
+                            const res = await fetch(route + '?' + checkParams.toString(), {
+                                headers: { 'Accept': 'application/json' }
+                            });
+                            const json = await res.json();
+
+                            if (!json.exists) {
+                                if (win) win.close();
+                                window.location.reload();
+                                return;
+                            }
+                        } catch (e) {
+                            if (win) win.close();
+                            window.location.reload();
+                            return;
+                        }
+
+                        const url = route + '?' + params.toString();
+
+                        if (win) {
+                            win.location.href = url;
+                        } else {
+                            window.location.href = url;
+                        }
+                    });
                 });
+
+                if (exportPdfBtn) {
+                    exportPdfBtn.addEventListener('click', () => {
+                        handleExport("{{ route('release_packing.exportPdf') }}", '_blank');
+                    });
+                }
             });
         </script>
 
@@ -274,8 +335,8 @@
                                     <td class="text-center align-middle">{{ $dep->release }}</td>
                                     <td class="text-center align-middle">{{ $dep->keterangan }}</td>
                                     <td class="text-center">
-    {{ \Illuminate\Support\Facades\DB::table('users')->where('username', $dep->username)->value('name') }}
-</td>
+                                        {{ \Illuminate\Support\Facades\DB::table('users')->where('username', $dep->username)->value('name') }}
+                                    </td>
                                     <td class="text-center align-middle">
                                         @if ($dep->status_spv == 0)
                                             <span class="fw-bold text-secondary">Created</span>
