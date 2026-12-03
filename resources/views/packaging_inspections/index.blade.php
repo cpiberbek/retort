@@ -151,10 +151,9 @@
                     </a>
                 @endcan
                 @can('can access export')
-                    <a href="{{ route('packaging-inspections.exportPdf', ['start_date' => request('start_date'), 'shift' => request('shift')]) }}"
-                        target="_blank" class="btn btn-danger">
+                    <button type="button" class="btn btn-danger" id="exportPdfBtn">
                         <i class="bi bi-file-earmark-pdf"></i> Export PDF
-                    </a>
+                    </button>
                 @endcan
                 @can('can access verification button')
                     <button type="button" class="btn btn-primary" id="multiVerificationBtn">
@@ -405,6 +404,33 @@
         </div>
     </div>
 
+    <div class="modal fade" id="exportTypeModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Export Jenis Data</h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    <div class="d-flex" style="gap: 0.5rem;">
+                        <button type="button" class="btn"
+                            style="flex: 1 1 0; font-weight: 600; background: #fff; color: #6f42c1; border: 2px solid #6f42c1; border-radius: 8px;"
+                            data-audit="0">
+                            <i class="bi bi-clipboard-check"></i> Operasional
+                        </button>
+                        <button type="button" class="btn"
+                            style="flex: 1 1 0; font-weight: 600; background: #6f42c1; color: #fff; border: 2px solid #6f42c1; border-radius: 8px;"
+                            data-audit="1">
+                            <i class="bi bi-shield-check"></i> Audit
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     {{--
 =======================================================
 MODAL VERIFIKASI (LOOPING DI BAGIAN BAWAH HALAMAN)
@@ -497,6 +523,67 @@ MODAL VERIFIKASI (LOOPING DI BAGIAN BAWAH HALAMAN)
                 clearTimeout(timer);
                 timer = setTimeout(autoSubmit, 500);
             });
+
+            const exportPdfBtn = document.getElementById('exportPdfBtn');
+
+            let pendingExport = null;
+
+            const exportTypeModal = new bootstrap.Modal(document.getElementById('exportTypeModal'));
+
+            function handleExport(route, target = '_blank') {
+                pendingExport = { route, target };
+                exportTypeModal.show();
+            }
+
+            document.querySelectorAll('#exportTypeModal [data-audit]').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    if (!pendingExport) return;
+
+                    const { route, target } = pendingExport;
+                    pendingExport = null;
+
+                    const params = new URLSearchParams(new FormData(form));
+                    params.set('is_audit', btn.dataset.audit);
+
+                    exportTypeModal.hide();
+
+                    const win = target === '_blank' ? window.open('', '_blank') : null;
+
+                    try {
+                        const checkParams = new URLSearchParams(params);
+                        checkParams.set('check', '1');
+
+                        const res = await fetch(route + '?' + checkParams.toString(), {
+                            headers: { 'Accept': 'application/json' }
+                        });
+                        const json = await res.json();
+
+                        if (!json.exists) {
+                            if (win) win.close();
+                            window.location.reload();
+                            return;
+                        }
+                    } catch (e) {
+                        if (win) win.close();
+                        window.location.reload();
+                        return;
+                    }
+
+                    const url = route + '?' + params.toString();
+
+                    if (win) {
+                        win.location.href = url;
+                    } else {
+                        window.location.href = url;
+                    }
+                });
+            });
+
+            if (exportPdfBtn) {
+                exportPdfBtn.addEventListener('click', () => {
+                    handleExport("{{ route('packaging-inspections.exportPdf') }}", '_blank');
+                });
+            }
         });
     </script>
 @endsection

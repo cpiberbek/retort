@@ -436,54 +436,113 @@ class SampelController extends Controller
 
     public function exportPdf(Request $request)
     {
-        // 1. Ambil Data
         $date      = $request->input('date');
         $userPlant = Auth::user()->plant;
+        $isAudit   = $request->input('is_audit', 0);
 
         $items = Sampel::query()
             ->where('plant', $userPlant)
+            ->where('is_audit', $isAudit)
             ->when($date, function ($query) use ($date) {
                 $query->whereDate('date', $date);
             })
             ->orderBy('date', 'asc')
             ->get();
 
-        if (ob_get_length()) {
-            ob_end_clean();
+        if ($request->boolean('check')) {
+            if ($items->isEmpty()) {
+                session()->flash('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+            }
+            return response()->json(['exists' => $items->isNotEmpty()]);
         }
 
-        // 2. Setup PDF (Portrait, A4)
-        $pdf = new \TCPDF('L', PDF_UNIT, 'A4', true, 'UTF-8', false);
+        if ($items->isEmpty()) {
+            return redirect()->back()
+                ->with('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+        }
 
-        // Metadata
-        $pdf->SetCreator(PDF_CREATOR);
-        $pdf->SetTitle('Pengambilan Sampel');
-
-        // Hilangkan Header/Footer Bawaan
-        $pdf->SetPrintHeader(false);
-        $pdf->SetPrintFooter(false);
-
-        // Set Margin
-        $pdf->SetMargins(10, 10, 10);
-        $pdf->SetAutoPageBreak(TRUE, 10);
-
-        // Set Font Default
-        $pdf->SetFont('helvetica', '', 9);
-
-        $pdf->AddPage();
 
         $noDokumen = List_form::where('plant', $userPlant)
             ->where('laporan', 'Pengambilan Sampel')
             ->value('no_dokumen');
 
-        // 3. Render
-        $html = view('reports.pengambilan-sampel', compact('items', 'request', 'noDokumen'))->render();
+        $kodeMap = \App\Models\Mincing::whereIn(
+            'uuid',
+            $items->pluck('kode_produksi')->filter()->unique()
+        )->pluck('kode_produksi', 'uuid');
+
+        $usernames = $items->pluck('username')
+            ->merge($items->pluck('nama_spv'))
+            ->filter()
+            ->unique()
+            ->values();
+
+        $userMap = \App\Models\User::whereIn('username', $usernames)
+            ->pluck('name', 'username');
+
+        $first = $items->first();
+
+        $pemeriksa    = '';
+        $tglPemeriksa = '';
+        $spv          = '';
+        $tglSpv       = '';
+
+        if ($first) {
+            $pemeriksa = $userMap[$first->username] ?? $first->username ?? '';
+            $tglPemeriksa = $first->created_at
+                ? \Carbon\Carbon::parse($first->created_at)->format('d-m-Y')
+                : '';
+        }
+
+        $semuaDisetujui = $items->isNotEmpty()
+            && $items->every(fn ($i) => !empty($i->nama_spv));
+
+        if ($semuaDisetujui) {
+            $spvRaw = trim((string) $first->nama_spv);
+            $spv = $userMap[$spvRaw] ?? $spvRaw;
+            $tglSpv = $first->tgl_update_spv
+                ? \Carbon\Carbon::parse($first->tgl_update_spv)->format('d-m-Y')
+                : '';
+        }
+
+        if (ob_get_length()) {
+            ob_end_clean();
+        }
+
+        $pdf = new \TCPDF('L', PDF_UNIT, 'A4', true, 'UTF-8', false);
+
+        $pdf->SetCreator(PDF_CREATOR);
+        $pdf->SetTitle('Pengambilan Sampel');
+
+        $pdf->SetPrintHeader(false);
+        $pdf->SetPrintFooter(false);
+
+        $pdf->SetMargins(5, 5, 5);
+        $pdf->SetAutoPageBreak(true, 5);
+
+        $pdf->SetFont('helvetica', '', 7);
+        $pdf->AddPage();
+
+        $html = view('reports.pengambilan-sampel', compact(
+            'items',
+            'request',
+            'noDokumen',
+            'kodeMap',
+            'userMap',
+            'pemeriksa',
+            'tglPemeriksa',
+            'spv',
+            'tglSpv',
+            'semuaDisetujui'
+        ))->render();
+
         $pdf->writeHTML($html, true, false, true, false, '');
 
-        $filename = 'Pengambilan_Sampel_' . date('d-m-Y_His') . '.pdf';
-        $pdf->Output($filename, 'I');
+        $pdf->Output('Pengambilan_Sampel_' . date('d-m-Y_His') . '.pdf', 'I');
+
         exit();
     }
+
     public function getBatch($nama_produk)
     {
         $data = DB::table('mincings')

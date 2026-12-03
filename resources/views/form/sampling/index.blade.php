@@ -55,17 +55,12 @@
                     </a>
                 @endcan
                 @can('can access export')
-                    <a id="exportPdfBtn"
-                        href="{{ route('sampling.exportPdf', ['date' => request('date'), 'shift' => request('shift'), 'nama_produk' => request('nama_produk')]) }}"
-                        target="_blank" class="btn btn-danger">
+                    <button type="button" class="btn btn-danger" id="exportPdfBtn">
                         <i class="bi bi-file-earmark-pdf"></i> Export PDF
-                    </a>
-
-                    <a id="exportExcelBtn"
-                        href="{{ route('sampling.exportExcel', ['date' => request('date'), 'shift' => request('shift'), 'nama_produk' => request('nama_produk')]) }}"
-                        target="_blank" class="btn btn-success">
+                    </button>
+                    <button type="button" class="btn btn-success" id="exportExcelBtn">
                         <i class="bi bi-file-earmark-excel"></i> Export Excel
-                    </a>
+                    </button>
                 @endcan
                 @can('can access verification button')
                     <button type="button" class="btn btn-primary" id="multiVerificationBtn">
@@ -215,9 +210,36 @@
                         export.
                     </div>
                     <div class="modal-footer">
-                        <button type="button" class="btn btn-primary" data-bs-dismiss="modal">
+                        <button type="button" class="btn btn-primary" data-dismiss="modal">
                             OK
                         </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="modal fade" id="exportTypeModal" tabindex="-1">
+            <div class="modal-dialog modal-dialog-centered modal-sm">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Export Jenis Data</h5>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                            <span aria-hidden="true">&times;</span>
+                        </button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="d-flex" style="gap: 0.5rem;">
+                            <button type="button" class="btn"
+                                style="flex: 1 1 0; font-weight: 600; background: #fff; color: #6f42c1; border: 2px solid #6f42c1; border-radius: 8px;"
+                                data-audit="0">
+                                <i class="bi bi-clipboard-check"></i> Operasional
+                            </button>
+                            <button type="button" class="btn"
+                                style="flex: 1 1 0; font-weight: 600; background: #6f42c1; color: #fff; border: 2px solid #6f42c1; border-radius: 8px;"
+                                data-audit="1">
+                                <i class="bi bi-shield-check"></i> Audit
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -228,8 +250,10 @@
                 const search = document.getElementById('search');
                 const date = document.getElementById('filter_date');
                 const shift = document.getElementById('filter_shift');
-                const nama_produk = document.getElementById('filter_nama_produk');
+                const namaProduk = document.getElementById('filter_nama_produk');
                 const form = document.getElementById('filterForm');
+                const exportPdfBtn = document.getElementById('exportPdfBtn');
+                const exportExcelBtn = document.getElementById('exportExcelBtn');
                 let timer;
 
                 search.addEventListener('input', () => {
@@ -239,19 +263,77 @@
 
                 date.addEventListener('change', () => form.submit());
                 shift.addEventListener('change', () => form.submit());
-                nama_produk.addEventListener('change', () => form.submit());
-            });
+                namaProduk.addEventListener('change', () => form.submit());
 
-            document.addEventListener('DOMContentLoaded', function() {
-                $('#exportPdfBtn, #exportExcelBtn').on('click', function(e) {
-                    const date = $('#filter_date').val();
+                let pendingExport = null;
 
-                    if (!date) {
-                        e.preventDefault();
-                        $('#warningModal').modal('show');
-                        return false;
+                const exportTypeModal = new bootstrap.Modal(document.getElementById('exportTypeModal'));
+
+                function handleExport(route, target = '_blank') {
+                    if (!date.value) {
+                        new bootstrap.Modal(document.getElementById('warningModal')).show();
+                        return;
                     }
+
+                    pendingExport = { route, target };
+                    exportTypeModal.show();
+                }
+
+                document.querySelectorAll('#exportTypeModal [data-audit]').forEach(btn => {
+                    btn.addEventListener('click', async () => {
+                        if (!pendingExport) return;
+
+                        const { route, target } = pendingExport;
+                        pendingExport = null;
+
+                        const params = new URLSearchParams(new FormData(form));
+                        params.set('is_audit', btn.dataset.audit);
+
+                        exportTypeModal.hide();
+
+                        const win = target === '_blank' ? window.open('', '_blank') : null;
+
+                        try {
+                            const checkParams = new URLSearchParams(params);
+                            checkParams.set('check', '1');
+
+                            const res = await fetch(route + '?' + checkParams.toString(), {
+                                headers: { 'Accept': 'application/json' }
+                            });
+                            const json = await res.json();
+
+                            if (!json.exists) {
+                                if (win) win.close();
+                                window.location.reload();
+                                return;
+                            }
+                        } catch (e) {
+                            if (win) win.close();
+                            window.location.reload();
+                            return;
+                        }
+
+                        const url = route + '?' + params.toString();
+
+                        if (win) {
+                            win.location.href = url;
+                        } else {
+                            window.location.href = url;
+                        }
+                    });
                 });
+
+                if (exportPdfBtn) {
+                    exportPdfBtn.addEventListener('click', () => {
+                        handleExport("{{ route('sampling.exportPdf') }}", '_blank');
+                    });
+                }
+
+                if (exportExcelBtn) {
+                    exportExcelBtn.addEventListener('click', () => {
+                        handleExport("{{ route('sampling.exportExcel') }}", '_self');
+                    });
+                }
             });
         </script>
 

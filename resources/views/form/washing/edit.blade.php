@@ -118,6 +118,15 @@
                                         </td>
                                     </tr>
                                     <tr>
+                                        <td class="text-left align-middle">Kebocoran</td>
+                                        <td>
+                                            <select name="kebocoran" id="kebocoran" class="form-control form-control-sm text-center">
+                                                <option value="Ok" {{ old('kebocoran', $washing->kebocoran ?? '') == 'Ok' ? 'selected' : '' }}>Ok</option>
+                                                <option value="Tidak Ok" {{ old('kebocoran', $washing->kebocoran ?? '') == 'Tidak Ok' ? 'selected' : '' }}>Tidak Ok</option>
+                                            </select>
+                                        </td>
+                                    </tr>
+                                    <tr>
                                         <td class="text-left align-middle">Kekuatan Seal</td>
                                         <td>
                                             <select name="kekuatan_seal" id="kekuatan_seal" class="form-control form-control-sm text-center">

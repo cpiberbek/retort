@@ -343,68 +343,7 @@ class MincingController extends Controller
         return round(mt_rand($max - $span, $max - 1) / 100, 2);
     }
 
-    public function exportPdf(Request $request)
-    {
-        $search = $request->input('search');
-        $date = $request->input('date');
-        $shift = $request->input('shift');
-        $kode_batch = $request->input('kode_batch');
-        $userPlant = Auth::user()->plant;
-
-        $produks = Mincing::query()
-            ->where('plant', $userPlant)
-            ->when($search, function ($query) use ($search) {
-                $query->where(function ($q) use ($search) {
-                    $q->where('username', 'like', "%{$search}%")
-                        ->orWhere('nama_produk', 'like', "%{$search}%")
-                        ->orWhere('kode_produksi', 'like', "%{$search}%");
-                });
-            })
-            ->when($date, function ($query) use ($date) {
-                $query->whereDate('date', $date);
-            })
-            ->when($shift, function ($query) use ($shift) {
-                $query->where('shift', $shift);
-            })
-            ->when($kode_batch, function ($query) use ($kode_batch) {
-                $query->where('kode_produksi', 'like', "%{$kode_batch}%");
-            })
-            ->orderBy('date', 'desc')
-            ->get();
-
-        if ($produks->isEmpty()) {
-            abort(404, 'Data tidak ditemukan.');
-        }
-
-        $noDokumen = List_form::where('plant', $userPlant)
-            ->where('laporan', 'Pemeriksaan Mincing - Emulsifying - Aging')
-            ->value('no_dokumen');
-
-        $html = view('reports.mincing-emulsifying-aging', compact('produks', 'request', 'noDokumen'))->render();
-
-        $pdf = new \TCPDF('P', 'mm', [210, 330], true, 'UTF-8', false);
-
-        $pdf->setPrintHeader(false);
-        $pdf->setPrintFooter(false);
-
-        $pdf->SetCreator('CPI');
-        $pdf->SetAuthor('CPI');
-        $pdf->SetTitle('Pemeriksaan Mincing - Emulsifying - Aging');
-
-        $pdf->SetMargins(10, 10, 10);
-        $pdf->AddPage();
-
-        $pdf->SetFont('times', '', 10);
-
-        $pdf->writeHTML($html, true, false, true, false, '');
-
-        $filename = 'Pemeriksaan_Mincing_' . $kode_batch . '_' . date('d-m-Y') . '.pdf';
-
-        return response()->streamDownload(function () use ($pdf) {
-            ob_clean();
-            $pdf->Output('php://output', 'I');
-        }, $filename);
-    }
+    
 
     public function create()
     {
@@ -1024,6 +963,133 @@ class MincingController extends Controller
         return response()->json($data);
     }
 
+    public function exportPdf(Request $request)
+    {
+        $search     = $request->input('search');
+        $date       = $request->input('date');
+        $shift      = $request->input('shift');
+        $kode_batch = $request->input('kode_batch');
+        $userPlant  = Auth::user()->plant;
+        $isAudit = $request->input('is_audit', 0);
+
+        $produks = Mincing::query()
+            ->where('plant', $userPlant)
+            ->where('is_audit', $isAudit)  
+            ->when($search, function ($query) use ($search) {
+                $query->where(function ($q) use ($search) {
+                    $q->where('username', 'like', "%{$search}%")
+                        ->orWhere('nama_produk', 'like', "%{$search}%")
+                        ->orWhere('kode_produksi', 'like', "%{$search}%");
+                });
+            })
+            ->when($date, function ($query) use ($date) {
+                $query->whereDate('date', $date);
+            })
+            ->when($shift, function ($query) use ($shift) {
+                $query->where('shift', $shift);
+            })
+            ->when($kode_batch, function ($query) use ($kode_batch) {
+                $query->where('kode_produksi', 'like', "%{$kode_batch}%");
+            })
+            ->orderBy('date', 'desc')
+            ->get();
+
+        if ($request->boolean('check')) {
+            if ($produks->isEmpty()) {
+                session()->flash('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+            }
+            return response()->json(['exists' => $produks->isNotEmpty()]);
+        }
+
+        if ($produks->isEmpty()) {
+            return redirect()->back()
+                ->with('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+        }
+
+        $noDokumen = List_form::where('plant', $userPlant)
+            ->where('laporan', 'Pemeriksaan Mincing - Emulsifying - Aging')
+            ->value('no_dokumen');
+
+        $inspectionUuids = $produks
+            ->flatMap(fn ($r) => collect(json_decode($r->non_premix, true) ?? [])->pluck('inspection_uuid'))
+            ->filter()
+            ->unique();
+
+        $kodeBatchMap = \App\Models\InspectionProductDetail::whereIn('uuid', $inspectionUuids)
+            ->pluck('kode_batch', 'uuid');
+
+        $usernames = $produks->pluck('username')
+            ->merge($produks->pluck('username_updated'))
+            ->merge($produks->pluck('nama_spv'))
+            ->filter()
+            ->unique()
+            ->values();
+
+        $userMap = \App\Models\User::whereIn('username', $usernames)
+            ->pluck('name', 'username');
+
+        $first = $produks->first();
+
+        $qcRaw     = $first->username_updated ?: $first->username;
+        $pemeriksa = $userMap[$qcRaw] ?? $qcRaw ?? '';
+
+        $tglPemeriksa = $first->created_at
+            ? \Carbon\Carbon::parse($first->created_at)->format('d-m-Y')
+            : '';
+
+        $semuaDisetujui = $produks->every(fn ($p) => !empty($p->nama_spv));
+
+        $spv    = '';
+        $tglSpv = '';
+
+        if ($semuaDisetujui) {
+            $spvRaw = trim((string) $first->nama_spv);
+            $spv    = $userMap[$spvRaw] ?? $spvRaw;
+            $tglSpv = $first->tgl_update_spv
+                ? \Carbon\Carbon::parse($first->tgl_update_spv)->format('d-m-Y')
+                : '';
+        }
+
+        $html = view('reports.mincing-emulsifying-aging', compact(
+            'produks',
+            'request',
+            'noDokumen',
+            'kodeBatchMap',
+            'userMap',
+            'pemeriksa',
+            'tglPemeriksa',
+            'spv',
+            'tglSpv',
+            'semuaDisetujui'
+        ))->render();
+
+        $pdf = new \TCPDF('P', 'mm', [210, 330], true, 'UTF-8', false);
+
+        $pdf->setPrintHeader(false);
+        $pdf->setPrintFooter(false);
+
+        $pdf->SetCreator('CPI');
+        $pdf->SetAuthor('CPI');
+        $pdf->SetTitle('Pemeriksaan Mincing - Emulsifying - Aging');
+
+        $pdf->SetMargins(10, 10, 10);
+        $pdf->SetAutoPageBreak(true, 10);
+
+        $pdf->SetFont('times', '', 8);
+        $pdf->AddPage();
+
+        $pdf->writeHTML($html, true, false, true, false, '');
+
+        $filename = 'Pemeriksaan_Mincing_' . ($kode_batch ?: 'Semua') . '_' . date('d-m-Y') . '.pdf';
+
+        return response()->streamDownload(function () use ($pdf, $filename) {
+            if (ob_get_length()) {
+                ob_clean();
+            }
+            $pdf->Output($filename, 'I');
+        }, $filename);
+    }
+
     public function exportExcel(Request $request)
     {
         $search = $request->input('search');
@@ -1031,9 +1097,11 @@ class MincingController extends Controller
         $shift = $request->input('shift');
         $kode_batch = $request->input('kode_batch');
         $userPlant = Auth::user()->plant;
+        $isAudit = $request->input('is_audit', 0);
 
         $data = Mincing::query()
             ->where('plant', $userPlant)
+            ->where('is_audit', $isAudit)  
             ->when($search, function ($query) use ($search) {
                 $query->where(function ($q) use ($search) {
                     $q->where('username', 'like', "%{$search}%")
@@ -1055,8 +1123,16 @@ class MincingController extends Controller
 
         $row = $data->first();
 
+        if ($request->boolean('check')) {
+            if (!$row) {
+                session()->flash('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+            }
+            return response()->json(['exists' => (bool) $row]);
+        }
+
         if (!$row) {
-            abort(404, 'Data tidak ditemukan.');
+            return redirect()->back()
+                ->with('error', 'Data tidak ditemukan untuk filter yang dipilih.');
         }
 
         $template = app_path('templates/pemeriksaan_mincing.xlsx');

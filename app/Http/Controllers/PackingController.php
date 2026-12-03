@@ -607,17 +607,19 @@ class PackingController extends Controller
 
     public function exportPdf(Request $request)
     {
-        $date = $request->input('date');
-        $shift = $request->input('shift');
+        $date        = $request->input('date');
+        $shift       = $request->input('shift');
         $nama_produk = $request->input('nama_produk');
-        $userPlant = Auth::user()->plant;
+        $userPlant   = Auth::user()->plant;
+        $isAudit     = $request->input('is_audit', 0);
+
         $noDokumen = List_form::where('plant', $userPlant)
             ->where('laporan', 'Pemeriksaan Proses Packing')
             ->value('no_dokumen');
 
-
         $packings = Packing::query()
             ->where('plant', $userPlant)
+            ->where('is_audit', $isAudit)
             ->when($date, function ($query) use ($date) {
                 $query->whereDate('date', $date);
             })
@@ -631,56 +633,184 @@ class PackingController extends Controller
             ->orderBy('shift', 'asc')
             ->get();
 
-        // Clear any previous output buffers to prevent "TCPDF ERROR: Some data has already been output"
+        if ($request->boolean('check')) {
+            if ($packings->isEmpty()) {
+                session()->flash('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+            }
+            return response()->json(['exists' => $packings->isNotEmpty()]);
+        }
+
+        if ($packings->isEmpty()) {
+            return redirect()->back()
+                ->with('error', 'Data tidak ditemukan untuk filter yang dipilih.');
+        }
+
+        $usernames = $packings
+            ->flatMap(fn($p) => [$p->username, $p->nama_produksi, $p->nama_spv])
+            ->filter()
+            ->unique()
+            ->values();
+
+        $userMap  = \App\Models\User::whereIn('username', $usernames)->pluck('name', 'username');
+        $namaUser = fn($username) => $username ? ($userMap[$username] ?? $username) : '';
+
+        $kodeTopleMap = \App\Models\Mincing::whereIn(
+            'uuid',
+            $packings->pluck('kode_toples')->filter()->unique()
+        )->pluck('kode_produksi', 'uuid');
+
+        $decode = function ($value) {
+            for ($i = 0; $i < 2; $i++) {
+                if (is_string($value) && $value !== '') {
+                    $decoded = json_decode($value, true);
+                    if ($decoded !== null) {
+                        $value = $decoded;
+                    }
+                }
+            }
+            return is_array($value) ? $value : [];
+        };
+
+        $imagePath = function ($path) {
+            if (empty($path)) {
+                return '';
+            }
+            $full = storage_path('app/public/' . ltrim($path, '/'));
+            return file_exists($full) ? $full : '';
+        };
+
+        $dash = fn($v) => ($v === null || $v === '') ? '-' : $v;
+
+        $rows = [];
+
+        foreach ($packings as $p) {
+            $suhuList = $decode($p->suhu);
+            if (empty($suhuList) && $p->suhu !== null && $p->suhu !== '') {
+                $suhuList = [$p->suhu];
+            }
+
+            $suhu = [];
+            foreach (array_values($suhuList) as $i => $v) {
+                $suhu[] = '#' . ($i + 1) . ': ' . $v;
+            }
+
+            $kemasan = [];
+            foreach (array_values($decode($p->data_kemasan)) as $k) {
+                $kemasan[] = [
+                    'jenis'    => $dash($k['jenis_kemasan'] ?? null),
+                    'lot'      => $dash($k['no_lot_kemasan'] ?? null),
+                    'tgl'      => !empty($k['tgl_kedatangan'])
+                        ? \Carbon\Carbon::parse($k['tgl_kedatangan'])->format('d-m-Y')
+                        : '-',
+                    'supplier' => $dash($k['nama_supplier'] ?? null),
+                ];
+            }
+
+            if (empty($kemasan)) {
+                $kemasan[] = ['jenis' => '-', 'lot' => '-', 'tgl' => '-', 'supplier' => '-'];
+            }
+
+            $rows[] = [
+                'waktu'      => $p->waktu ? \Carbon\Carbon::parse($p->waktu)->format('H:i') : '-',
+                'kalibrasi'  => $dash($p->kalibrasi),
+                'qrcode'     => $imagePath($p->qrcode),
+                'printing'   => $imagePath($p->kode_printing),
+                'toples'     => $dash($kodeTopleMap[$p->kode_toples] ?? null),
+                'suhu'       => $suhu,
+                'speed'      => $dash($p->speed),
+                'segel'      => $dash($p->kondisi_segel),
+                'jumlah'     => $dash($p->jumlah_produk),
+                'berat_pcs'  => $dash($p->berat_pcs),
+                'berat_pack' => $dash($p->berat_pack),
+                'kemasan'    => $kemasan,
+                'qc'         => $dash($namaUser($p->username)),
+                'produksi'   => $dash($namaUser($p->nama_produksi)),
+                'ket'        => $dash($p->keterangan),
+            ];
+        }
+
+        $pages       = [];
+        $currentPage = [];
+        $currentCost = 0;
+
+        foreach ($rows as $row) {
+            $cost = count($row['kemasan']);
+
+            if (!empty($currentPage) && $currentCost + $cost > 20) {
+                $pages[]     = $currentPage;
+                $currentPage = [];
+                $currentCost = 0;
+            }
+
+            $currentPage[] = $row;
+            $currentCost  += $cost;
+        }
+
+        $pages[] = $currentPage;
+
+        $tanggal = $date
+            ? \Carbon\Carbon::parse($date)->format('d-m-Y')
+            : $packings->pluck('date')
+                ->filter()
+                ->unique()
+                ->map(fn($d) => \Carbon\Carbon::parse($d)->format('d-m-Y'))
+                ->implode(', ');
+
+        $shiftText  = $shift ?: $packings->pluck('shift')->filter()->unique()->implode(', ');
+        $namaVarian = $packings->pluck('nama_produk')->filter()->unique()->implode(', ');
+
+        $first        = $packings->first();
+        $pemeriksa    = $first ? $namaUser(trim((string) $first->username)) : '';
+        $tglPemeriksa = ($first && $first->created_at)
+            ? \Carbon\Carbon::parse($first->created_at)->format('d-m-Y')
+            : '';
+
+        $semuaDisetujui = $packings->isNotEmpty()
+            && $packings->every(fn($p) => (string) $p->status_spv === '1');
+
+        $spv    = '';
+        $tglSpv = '';
+
+        if ($semuaDisetujui) {
+            $spv    = $namaUser(trim((string) ($first->nama_spv ?? '')));
+            $tglSpv = $first->tgl_update_spv
+                ? \Carbon\Carbon::parse($first->tgl_update_spv)->format('d-m-Y')
+                : '';
+        }
+
         if (ob_get_length()) {
             ob_end_clean();
         }
 
-        // Create new TCPDF object
-        $pdf = new TCPDF(PDF_PAGE_ORIENTATION, PDF_UNIT, PDF_PAGE_FORMAT, true, 'UTF-8', false);
+        $pdf = new \TCPDF('L', PDF_UNIT, 'A4', true, 'UTF-8', false);
 
-        // Set document information
         $pdf->SetCreator(PDF_CREATOR);
-        $pdf->SetAuthor('Your Name/Company');
         $pdf->SetTitle('Pemeriksaan Proses Packing');
-        $pdf->SetSubject('Pemeriksaan Proses Packing');
 
         $pdf->SetPrintHeader(false);
         $pdf->SetPrintFooter(false);
 
-        // Set default monospaced font
-        $pdf->SetDefaultMonospacedFont(PDF_FONT_MONOSPACED);
+        $pdf->SetMargins(5, 5, 5);
+        $pdf->SetAutoPageBreak(true, 5);
 
-        // Set margins
-        $pdf->SetMargins(PDF_MARGIN_LEFT, PDF_MARGIN_TOP, PDF_MARGIN_RIGHT);
-        $pdf->SetHeaderMargin(PDF_MARGIN_HEADER);
-        $pdf->SetFooterMargin(PDF_MARGIN_FOOTER);
+        $pdf->SetFont('helvetica', '', 6);
+        $pdf->AddPage();
 
-        // Set auto page breaks
-        $pdf->SetAutoPageBreak(TRUE, PDF_MARGIN_BOTTOM);
+        $html = view('reports.proses-packing', compact(
+            'pages',
+            'tanggal',
+            'shiftText',
+            'namaVarian',
+            'noDokumen',
+            'pemeriksa',
+            'tglPemeriksa',
+            'spv',
+            'tglSpv',
+            'semuaDisetujui'
+        ))->render();
 
-        // Set image scale factor
-        $pdf->setImageScale(PDF_IMAGE_SCALE_RATIO);
+        $pdf->writeHTML($html, true, false, true, false, '');
 
-        // Set some language-dependent strings (optional)
-        if (@file_exists(dirname(__FILE__) . '/lang/eng.php')) {
-            require_once(dirname(__FILE__) . '/lang/eng.php');
-            $pdf->setLanguageArray($l);
-        }
-
-        // Set font
-        $pdf->SetFont('helvetica', '', 10);
-
-        // Add a page
-        $pdf->AddPage('L', 'A4'); // Landscape A4
-
-        // Convert the Blade view to HTML
-        $html = view('reports.proses-packing', compact('packings', 'request', 'noDokumen'))->render();
-
-        // Print text using writeHTMLCell()
-        $pdf->writeHTMLCell(0, 0, '', '', $html, 0, 1, 0, true, '', true);
-
-        // Close and output PDF document (Inline/Preview)
         $pdf->Output('Pemeriksaan_Proses_Packing_' . date('Ymd_His') . '.pdf', 'I');
 
         exit();
