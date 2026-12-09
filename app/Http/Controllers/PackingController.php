@@ -620,15 +620,9 @@ class PackingController extends Controller
         $packings = Packing::query()
             ->where('plant', $userPlant)
             ->where('is_audit', $isAudit)
-            ->when($date, function ($query) use ($date) {
-                $query->whereDate('date', $date);
-            })
-            ->when($shift, function ($query) use ($shift) {
-                $query->where('shift', $shift);
-            })
-            ->when($nama_produk, function ($query) use ($nama_produk) {
-                $query->where('nama_produk', $nama_produk);
-            })
+            ->when($date, fn($q) => $q->whereDate('date', $date))
+            ->when($shift, fn($q) => $q->where('shift', $shift))
+            ->when($nama_produk, fn($q) => $q->where('nama_produk', $nama_produk))
             ->orderBy('date', 'asc')
             ->orderBy('shift', 'asc')
             ->get();
@@ -675,8 +669,54 @@ class PackingController extends Controller
             if (empty($path)) {
                 return '';
             }
-            $full = storage_path('app/public/' . ltrim($path, '/'));
-            return file_exists($full) ? $full : '';
+
+            $path = trim((string) $path);
+
+            $toDataUri = function (string $binary) {
+                $info = @getimagesizefromstring($binary);
+                $mime = $info['mime'] ?? 'image/png';
+                return 'data:' . $mime . ';base64,' . base64_encode($binary);
+            };
+
+            if (\Illuminate\Support\Str::startsWith($path, 'data:image')) {
+                return $path;
+            }
+
+            if (preg_match('#^https?://#i', $path)) {
+                $path = parse_url($path, PHP_URL_PATH) ?? '';
+            }
+
+            if (strlen($path) > 200 && preg_match('#^[A-Za-z0-9+/=\r\n]+$#', $path)) {
+                $bin = base64_decode($path, true);
+                if ($bin !== false) {
+                    return $toDataUri($bin);
+                }
+            }
+
+            $relative = ltrim($path, '/');
+            $relative = preg_replace('#^(public/|storage/)#', '', $relative);
+
+            $candidates = [
+                storage_path('app/public/' . $relative),
+                storage_path('app/private/' . $relative),
+                storage_path('app/private/public/' . $relative),
+                storage_path('app/' . $relative),
+                public_path('storage/' . $relative),
+                public_path($relative),
+            ];
+
+            foreach ($candidates as $file) {
+                if (is_file($file) && is_readable($file)) {
+                    return $toDataUri(file_get_contents($file));
+                }
+            }
+
+            \Log::warning('exportPdf: gambar tidak ditemukan', [
+                'db_value'   => $path,
+                'candidates' => $candidates,
+            ]);
+
+            return '';
         };
 
         $dash = fn($v) => ($v === null || $v === '') ? '-' : $v;
@@ -685,13 +725,15 @@ class PackingController extends Controller
 
         foreach ($packings as $p) {
             $suhuList = $decode($p->suhu);
-            if (empty($suhuList) && $p->suhu !== null && $p->suhu !== '') {
+            if (empty($suhuList) && is_scalar($p->suhu) && $p->suhu !== '') {
                 $suhuList = [$p->suhu];
             }
 
             $suhu = [];
             foreach (array_values($suhuList) as $i => $v) {
-                $suhu[] = '#' . ($i + 1) . ': ' . $v;
+                if (is_scalar($v)) {
+                    $suhu[] = '#' . ($i + 1) . ': ' . $v;
+                }
             }
 
             $kemasan = [];
@@ -765,16 +807,17 @@ class PackingController extends Controller
             ? \Carbon\Carbon::parse($first->created_at)->format('d-m-Y')
             : '';
 
-        $semuaDisetujui = $packings->isNotEmpty()
-            && $packings->every(fn($p) => (string) $p->status_spv === '1');
+        $semuaDisetujui = $packings->every(fn($p) => (string) $p->status_spv === '1');
 
         $spv    = '';
         $tglSpv = '';
 
         if ($semuaDisetujui) {
-            $spv    = $namaUser(trim((string) ($first->nama_spv ?? '')));
-            $tglSpv = $first->tgl_update_spv
-                ? \Carbon\Carbon::parse($first->tgl_update_spv)->format('d-m-Y')
+            $spvRow = $packings->first(fn($p) => !empty($p->nama_spv)) ?? $first;
+
+            $spv    = $namaUser(trim((string) ($spvRow->nama_spv ?? '')));
+            $tglSpv = !empty($spvRow->tgl_update_spv)
+                ? \Carbon\Carbon::parse($spvRow->tgl_update_spv)->format('d-m-Y')
                 : '';
         }
 
@@ -786,13 +829,10 @@ class PackingController extends Controller
 
         $pdf->SetCreator(PDF_CREATOR);
         $pdf->SetTitle('Pemeriksaan Proses Packing');
-
         $pdf->SetPrintHeader(false);
         $pdf->SetPrintFooter(false);
-
         $pdf->SetMargins(5, 5, 5);
         $pdf->SetAutoPageBreak(true, 5);
-
         $pdf->SetFont('helvetica', '', 6);
         $pdf->AddPage();
 
@@ -811,9 +851,12 @@ class PackingController extends Controller
 
         $pdf->writeHTML($html, true, false, true, false, '');
 
-        $pdf->Output('Pemeriksaan_Proses_Packing_' . date('Ymd_His') . '.pdf', 'I');
+        $fileName = 'Pemeriksaan_Proses_Packing_' . date('Ymd_His') . '.pdf';
 
-        exit();
+        return response($pdf->Output($fileName, 'S'), 200, [
+            'Content-Type'        => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="' . $fileName . '"',
+        ]);
     }
 
     private function compressAndStore($file, $prefix)
