@@ -185,9 +185,9 @@
                         <u>{{ $namaPemeriksa }}</u><br>
                         QC
                     @endif
-                </td>
+                </td> --}}
 
-                <td width="20%" align="center" style="vertical-align: top;">
+                <td width="60%" align="center" style="vertical-align: top;">
                     Diverifikasi oleh :<br>
                     @if($namaSpv)
                         <br>
@@ -197,7 +197,7 @@
                     @elseif(!$semuaDisetujui && !empty($pages[0]))
                         <i>Belum semua entry disetujui</i>
                     @endif
-                </td> --}}
+                </td>
             </tr>
         </table>
 
