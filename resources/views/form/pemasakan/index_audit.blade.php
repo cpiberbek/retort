@@ -569,44 +569,21 @@
                                                         </div>
 
                                                         <div class="modal-body p-4 bg-light-subtle">
-                                                            <div class="mb-3">
-                                                                <div class="table-responsive shadow-sm rounded">
-                                                                    <table class="table table-bordered table-sm align-middle text-center mb-0 bg-white">
-                                                                        <tbody>
-                                                                            <tr>
-                                                                                <td class="fw-semibold text-start ps-3 w-50">Kode Produksi</td>
-                                                                                <td class="text-start ps-3">
-                                                                                    @if (count($kodeProduksi))
-                                                                                        @foreach ($kodeProduksi as $uuid)
-                                                                                            {{ $stuffingData[$uuid]->kode_produksi ?? $uuid }}@if (!$loop->last), @endif
-                                                                                        @endforeach
-                                                                                    @else
-                                                                                        {{ $dep->kode_produksi ?? '-' }}
-                                                                                    @endif
-                                                                                </td>
-                                                                            </tr>
-                                                                            <tr>
-                                                                                <td class="fw-semibold text-start ps-3">Nama Produk</td>
-                                                                                <td class="text-start ps-3">{{ $dep->nama_produk ?? '-' }}</td>
-                                                                            </tr>
-                                                                            <tr>
-                                                                                <td class="fw-semibold text-start ps-3">No. Chamber</td>
-                                                                                <td class="text-start ps-3">{{ $dep->no_chamber ?? '-' }}</td>
-                                                                            </tr>
-                                                                            <tr>
-                                                                                <td class="fw-semibold text-start ps-3">Berat Produk</td>
-                                                                                <td>{{ $dep->berat_produk ?? '-' }}</td>
-                                                                            </tr>
-                                                                            <tr>
-                                                                                <td class="fw-semibold text-start ps-3">Suhu Produk</td>
-                                                                                <td>{{ $dep->suhu_produk ?? '-' }}</td>
-                                                                            </tr>
-                                                                        </tbody>
-                                                                    </table>
-                                                                </div>
-                                                            </div>
-
+                                                            {{-- 1. INFORMASI DASAR --}}
                                                             @php
+                                                                $info = [
+                                                                    'Tanggal' => $dep->date ? \Carbon\Carbon::parse($dep->date)->format('d-m-Y') : '-',
+                                                                    'Shift' => $dep->shift ?? '-',
+                                                                    'Kode Produksi' => count($kodeProduksi)
+                                                                        ? collect($kodeProduksi)->map(fn ($uuid) => $stuffingData[$uuid]->kode_produksi ?? $uuid)->implode(', ')
+                                                                        : '-',
+                                                                    'Nama Produk' => $dep->nama_produk ?? '-',
+                                                                    'Jumlah Tray' => count($jumlahTray) ? implode(' / ', $jumlahTray) : '-',
+                                                                    'No. Chamber' => $dep->no_chamber ?? '-',
+                                                                    'Berat Produk' => $dep->berat_produk ?? '-',
+                                                                    'Suhu Produk' => $dep->suhu_produk ?? '-',
+                                                                ];
+
                                                                 $sections = [
                                                                     '2. Tekanan & Suhu Awal' => [
                                                                         'Tekanan Angin' => 'tekanan_angin',
@@ -630,17 +607,61 @@
                                                                         'Thermometer Retort' => 'thermometer_retort',
                                                                         'Tekanan Sterilisasi' => 'tekanan_sterilisasi',
                                                                     ],
+                                                                    '6. Waktu Sterilisasi' => [
+                                                                        'Waktu Mulai Sterilisasi' => 'waktu_mulai_sterilisasi',
+                                                                        'Waktu Pengecekan Sterilisasi' => 'waktu_pengecekan_sterilisasi',
+                                                                        'Waktu Selesai Sterilisasi' => 'waktu_selesai_sterilisasi',
+                                                                    ],
+                                                                    '7. Pendinginan Awal' => [
+                                                                        'Suhu Air Pendinginan Awal' => 'suhu_air_pendinginan_awal',
+                                                                        'Tekanan Pendinginan Awal' => 'tekanan_pendinginan_awal',
+                                                                        'Waktu Mulai Pendinginan Awal' => 'waktu_mulai_pendinginan_awal',
+                                                                        'Waktu Selesai Pendinginan Awal' => 'waktu_selesai_pendinginan_awal',
+                                                                    ],
+                                                                    '8. Pendinginan' => [
+                                                                        'Suhu Air Pendinginan' => 'suhu_air_pendinginan',
+                                                                        'Tekanan Pendinginan' => 'tekanan_pendinginan',
+                                                                        'Waktu Mulai Pendinginan' => 'waktu_mulai_pendinginan',
+                                                                        'Waktu Selesai Pendinginan' => 'waktu_selesai_pendinginan',
+                                                                    ],
+                                                                    '9. Suhu, Tekanan & Waktu Akhir' => [
+                                                                        'Suhu Air Akhir' => 'suhu_air_akhir',
+                                                                        'Tekanan Akhir' => 'tekanan_akhir',
+                                                                        'Waktu Mulai Akhir' => 'waktu_mulai_akhir',
+                                                                        'Waktu Selesai Akhir' => 'waktu_selesai_akhir',
+                                                                        'Waktu Mulai Total' => 'waktu_mulai_total',
+                                                                        'Waktu Selesai Total' => 'waktu_selesai_total',
+                                                                    ],
                                                                     '10. Hasil Pemasakan' => [
                                                                         'Suhu Varian Akhir' => 'suhu_produk_akhir',
                                                                         'Panjang' => 'panjang',
                                                                         'Diameter' => 'diameter',
                                                                         'Rasa' => 'rasa',
                                                                         'Warna' => 'warna',
+                                                                        'Aroma' => 'aroma',
                                                                         'Texture' => 'texture',
+                                                                        'Sobek Seal' => 'sobek_seal',
                                                                     ],
                                                                 ];
                                                             @endphp
 
+                                                            <div class="mb-3">
+                                                                <h6 class="fw-normal text-primary text-center mb-2">1. Informasi Dasar</h6>
+                                                                <div class="table-responsive shadow-sm rounded">
+                                                                    <table class="table table-bordered table-sm align-middle text-center mb-0 bg-white">
+                                                                        <tbody>
+                                                                            @foreach ($info as $label => $value)
+                                                                                <tr>
+                                                                                    <td class="fw-normal text-center w-50">{{ $label }}</td>
+                                                                                    <td class="text-center">{{ $value }}</td>
+                                                                                </tr>
+                                                                            @endforeach
+                                                                        </tbody>
+                                                                    </table>
+                                                                </div>
+                                                            </div>
+
+                                                            {{-- 2 - 10 --}}
                                                             @foreach ($sections as $title => $rows)
                                                                 <div class="mb-3">
                                                                     <h6 class="fw-normal text-primary text-center mb-2">{{ $title }}</h6>
@@ -661,7 +682,7 @@
 
                                                             <div class="mt-3 p-3 bg-white border rounded text-start">
                                                                 <strong>Catatan:</strong>
-                                                                {{ $dep['catatan'] ?? '-' }}
+                                                                {{ $dep->catatan ?? ($cooking['catatan'] ?? '-') }}
                                                             </div>
                                                         </div>
                                                         <div class="modal-footer">

@@ -204,22 +204,34 @@
 
     
 @php
-    $namaQcBersih  = (!empty($namaQc) && trim($namaQc) !== '-') ? trim($namaQc) : '';
-    $namaSpvBersih = ($semuaDisetujui && !empty($namaSpv) && trim($namaSpv) !== '-') ? trim($namaSpv) : '';
+    $namaQc = !empty($namaQc) && trim($namaQc) !== '-'
+        ? (\App\Models\User::where('username', $namaQc)->value('name') ?? $namaQc)
+        : '';
+
+    $namaSpv = ($semuaDisetujui && !empty($namaSpv) && trim($namaSpv) !== '-')
+        ? (\App\Models\User::where('username', $namaSpv)->value('name') ?? $namaSpv)
+        : '';
+
+    $namaQcBersih = $namaQc;
+    $namaSpvBersih = $namaSpv;
 
     $makeQrTtd = function ($nama, $tanggal) {
         if (empty($nama)) {
             return '';
         }
+
         $teks = 'Ditandatangani secara digital oleh ' . $nama;
+
         if (!empty($tanggal)) {
             $teks .= ' pada ' . \Carbon\Carbon::parse($tanggal)->format('d-m-Y');
         }
+
         $barcode = new \TCPDF2DBarcode($teks, 'QRCODE,H');
+
         return base64_encode($barcode->getBarcodePngData(4, 4, [0, 0, 0]));
     };
 
-    $qrQc  = $makeQrTtd($namaQcBersih, $tanggalQc ?? '');
+    $qrQc = $makeQrTtd($namaQcBersih, $tanggalQc ?? '');
     $qrSpv = $makeQrTtd($namaSpvBersih, $tanggalSpv ?? '');
 @endphp
 

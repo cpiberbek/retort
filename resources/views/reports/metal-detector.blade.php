@@ -165,9 +165,9 @@
                         <u>{{ $namaPemeriksa }}</u><br>
                         QC
                     @endif
-                </td>
+                </td> --}}
 
-                <td width="20%" align="center" style="vertical-align: top;">
+                <td width="60%" align="center" style="vertical-align: top;">
                     Diverifikasi oleh :<br>
                     @if($namaSpv)
                         
@@ -176,7 +176,7 @@
                         <u>{{ $namaSpv }}</u><br>
                         SPV QC
                     @endif
-                </td> --}}
+                </td> 
             </tr>
         </table>
 
