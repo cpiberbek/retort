@@ -392,7 +392,7 @@ class StuffingController extends Controller
         $shift     = $request->input('shift');
         $kodeBatch = $request->input('kode_batch');
         $userPlant = Auth::user()->plant;
-        $isAudit = $request->input('is_audit', 0);
+        $isAudit   = $request->input('is_audit', 0);
 
         $data = Stuffing::with('mincing')
             ->where('plant', $userPlant)
@@ -410,7 +410,10 @@ class StuffingController extends Controller
             if ($data->isEmpty()) {
                 session()->flash('error', 'Data tidak ditemukan untuk filter yang dipilih.');
             }
-            return response()->json(['exists' => $data->isNotEmpty()]);
+
+            return response()->json([
+                'exists' => $data->isNotEmpty()
+            ]);
         }
 
         if ($data->isEmpty()) {
@@ -463,7 +466,7 @@ class StuffingController extends Controller
             ->implode(', ');
 
         $rows = [
-            ['type' => 'field', 'label' => 'Nama Mesin', 'key' => 'Nama Mesin'],
+            ['type' => 'field', 'label' => 'Kode Mesin', 'key' => 'Kode Mesin'],
             ['type' => 'field', 'label' => 'Jam Mulai', 'key' => 'Jam Mulai'],
 
             ['type' => 'group', 'label' => 'PARAMETER ADONAN'],
@@ -471,18 +474,18 @@ class StuffingController extends Controller
             ['type' => 'field', 'label' => 'Sensori', 'key' => 'Sensori'],
 
             ['type' => 'group', 'label' => 'PARAMETER STUFFING'],
-            ['type' => 'field', 'label' => 'Kecepatan Stuffing (/mnt)', 'key' => 'Kecepatan Stuffing (/mnt)'],
-            ['type' => 'field', 'label' => 'Panjang/pcs (cm)', 'key' => 'Panjang/pcs (cm)'],
+            ['type' => 'field', 'label' => 'Kecepatan stuffing (/mnt)', 'key' => 'Kecepatan stuffing (/mnt)'],
+            ['type' => 'field', 'label' => 'Panjang per pcs (cm)', 'key' => 'Panjang per pcs (cm)'],
             ['type' => 'field', 'label' => 'Berat per pcs (gr)', 'key' => 'Berat per pcs (gr)'],
             ['type' => 'field', 'label' => 'Cek vakum', 'key' => 'Cek vakum'],
-            ['type' => 'field', 'label' => 'Kebersihan Seal', 'key' => 'Kebersihan Seal'],
-            ['type' => 'field', 'label' => 'Kekuatan Seal', 'key' => 'Kekuatan Seal'],
+            ['type' => 'field', 'label' => 'Kebersihan ujung seal', 'key' => 'Kebersihan ujung seal'],
+            ['type' => 'field', 'label' => 'Kekuatan seal', 'key' => 'Kekuatan seal'],
             ['type' => 'field', 'label' => 'Diameter Klip (mm)', 'key' => 'Diameter Klip (mm)'],
             ['type' => 'field', 'label' => 'Print Kode Prod.', 'key' => 'Print Kode Prod.'],
             ['type' => 'field', 'label' => 'Lebar Cassing (mm)', 'key' => 'Lebar Cassing (mm)'],
             ['type' => 'field', 'label' => 'Catatan', 'key' => 'Catatan'],
-            ['type' => 'field', 'label' => 'Paraf QC', 'key' => 'Paraf QC'],
-            ['type' => 'field', 'label' => 'Paraf Produksi', 'key' => 'Paraf Produksi'],
+            ['type' => 'field', 'label' => 'PARAF QC', 'key' => 'PARAF QC'],
+            ['type' => 'field', 'label' => 'PARAF Produksi', 'key' => 'PARAF Produksi'],
         ];
 
         $columns = [];
@@ -506,22 +509,22 @@ class StuffingController extends Controller
 
             foreach ($items as $item) {
                 $columns[] = [
-                    'Nama Mesin'                => $item['kode_mesin'] ?? '-',
+                    'Kode Mesin'                => $item['kode_mesin'] ?? '-',
                     'Jam Mulai'                 => $item['jam_mulai'] ?? '-',
                     'Suhu'                      => $item['suhu'] ?? '-',
                     'Sensori'                   => $item['sensori'] ?? '-',
-                    'Kecepatan Stuffing (/mnt)' => $item['kecepatan_stuffing'] ?? '-',
-                    'Panjang/pcs (cm)'          => $item['panjang_pcs'] ?? '-',
+                    'Kecepatan stuffing (/mnt)' => $item['kecepatan_stuffing'] ?? '-',
+                    'Panjang per pcs (cm)'      => $item['panjang_pcs'] ?? '-',
                     'Berat per pcs (gr)'        => $item['berat_pcs'] ?? '-',
                     'Cek vakum'                 => $item['cek_vakum'] ?? '-',
-                    'Kebersihan Seal'           => $item['kebersihan_seal'] ?? '-',
-                    'Kekuatan Seal'             => $item['kekuatan_seal'] ?? '-',
+                    'Kebersihan ujung seal'     => $item['kebersihan_seal'] ?? '-',
+                    'Kekuatan seal'             => $item['kekuatan_seal'] ?? '-',
                     'Diameter Klip (mm)'        => $item['diameter_klip'] ?? '-',
                     'Print Kode Prod.'          => $item['print_kode'] ?? '-',
                     'Lebar Cassing (mm)'        => $item['lebar_cassing'] ?? '-',
                     'Catatan'                   => $item['catatan'] ?? '-',
-                    'Paraf QC'                  => $operator,
-                    'Paraf Produksi'            => $produksi,
+                    'PARAF QC'                  => $operator,
+                    'PARAF Produksi'            => $produksi,
                 ];
             }
         }
