@@ -35,11 +35,7 @@
                         <i class="bi bi-check2-all"></i> Multi Verification
                     </button>
                 @endcan
-                @can('can access recycle')
-                    <a href="{{ route('release_packing.recyclebin') }}" class="btn btn-secondary">
-                        <i class="bi bi-trash"></i> Recycle Bin
-                    </a>
-                @endcan
+               
             </div>
         </div>
 

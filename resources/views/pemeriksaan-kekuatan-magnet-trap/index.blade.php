@@ -94,11 +94,7 @@ STYLING KHUSUS (Modal Gradient & Tombol Rapi)
                 </button>
             @endcan
             {{-- Tombol Export PDF dihapus sementara karena tidak ada di snippet asli, silakan tambahkan jika routenya ada --}}
-            @can('can access recycle')
-            <a href="{{ route('pemeriksaan-kekuatan-magnet-trap.recyclebin') }}" class="btn btn-secondary">
-                <i class="bi bi-trash"></i> Recycle Bin
-            </a>
-            @endcan
+          
         </div>
     </div>
 

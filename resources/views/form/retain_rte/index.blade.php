@@ -23,11 +23,7 @@
                         <i class="bi bi-file-earmark-pdf"></i> Export PDF
                     </button>
                 @endcan
-                @can('can access recycle')
-                    <a href="{{ route('retain_rte.recyclebin') }}" class="btn btn-secondary">
-                        <i class="bi bi-trash"></i> Recycle Bin
-                    </a>
-                @endcan
+               
             </div>
         </div>
 
